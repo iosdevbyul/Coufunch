@@ -40,3 +40,7 @@ Feature branch → code → build/test → commit → push → PR → CI → mer
 ## Phase 1 files
 
 `project.yml` defines the XcodeGen-generated project, targets and versioned TrisCalendarKit dependency. `.github/workflows/ci.yml` generates and builds for iOS Simulator on pull requests. The initial app view is a calendar/sidebar shell; the refresh control currently returns to the current month.
+
+## Apps in Toss
+
+[쿠뻔치 미니앱 개발 및 테스트](miniapp/README.md)

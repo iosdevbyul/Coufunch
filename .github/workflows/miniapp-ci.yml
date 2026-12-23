@@ -1,0 +1,31 @@
+name: Miniapp CI
+on:
+  pull_request:
+    paths: ['miniapp/**', '.github/workflows/miniapp-ci.yml']
+  push:
+    branches: [main]
+    paths: ['miniapp/**', '.github/workflows/miniapp-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: miniapp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: miniapp/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run bundle && test -s coufunch.ait

@@ -1,0 +1,10 @@
+body {
+  margin: 0;
+}
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding-block: 16px env(safe-area-inset-bottom);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
