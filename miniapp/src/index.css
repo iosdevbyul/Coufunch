@@ -8,3 +8,9 @@ main {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+
+main > p {
+  margin: 0 24px;
+  line-height: 1.6;
+  font-size: 0.9375rem;
+}

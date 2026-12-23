@@ -6,8 +6,49 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.paths.outputs.ios }}
+      miniapp: ${{ steps.paths.outputs.miniapp }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          range="$BASE..$HEAD"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then range="$BASE...$HEAD"; fi
+          git diff --no-renames --name-only -z "$range" > "$RUNNER_TEMP/paths"
+          ios=false
+          miniapp=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              docs/payroll/*|test-fixtures/payroll/*|.github/workflows/ci.yml) ios=true; miniapp=true ;;
+              miniapp/*|.github/workflows/miniapp-ci.yml) miniapp=true ;;
+              README.md|docs/*|AGENTS.md) ;;
+              *) ios=true ;;
+            esac
+          done < "$RUNNER_TEMP/paths"
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+          echo "miniapp=$miniapp" >> "$GITHUB_OUTPUT"
+
+  miniapp:
+    needs: changes
+    if: needs.changes.outputs.miniapp == 'true'
+    uses: ./.github/workflows/miniapp-ci.yml
+
   build:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-26
     steps:
       - name: Checkout
