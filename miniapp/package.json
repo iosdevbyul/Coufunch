@@ -1,0 +1,47 @@
+{
+  "name": "coufunch",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "bundle": "npm run build && ait build",
+    "typecheck": "tsc -b",
+    "test": "vitest run --environment jsdom",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "3.13.0",
+    "@emotion/react": "11.14.0",
+    "@toss/tds-colors": "0.1.0",
+    "@toss/tds-mobile": "2.5.1",
+    "@toss/tds-mobile-ait": "2.5.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@apps-in-toss/devtools": "^3.13.0",
+    "@eslint/js": "^9.21.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^18.0.0",
+    "@types/react-dom": "^18.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.21.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^15.15.0",
+    "jsdom": "^26.1.0",
+    "prettier": "^3.4.2",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.24.1",
+    "vite": "^6.2.0",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
