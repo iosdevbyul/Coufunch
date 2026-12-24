@@ -35,6 +35,10 @@ Select the Coufunch scheme and run on an iPhone simulator. Before accepting the 
 
 ## Development workflow
 
+Use English for commit messages, pull request titles and descriptions, GitHub issues and technical comments. Write development reports to the user and end-user UI in Korean. Preserve stored identifiers and historical records when updating copy.
+
+See the [payroll specification](docs/payroll/calculation-policy.md) and [platform comparison](docs/payroll/feature-parity.md). For shared changes run both test suites. The iOS CI workflow dispatches platform jobs by changed paths and includes the reusable Miniapp CI workflow when applicable.
+
 Feature branch → code → build/test → commit → push → PR → CI → merge. Do not commit directly to main.
 
 ## Phase 1 files

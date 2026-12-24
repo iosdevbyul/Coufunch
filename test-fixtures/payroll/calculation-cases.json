@@ -1,0 +1,324 @@
+[
+  {
+    "name": "day",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "duration": 480,
+    "expected": {
+      "worked": 480,
+      "night": 0,
+      "overtime": 0,
+      "base": 82560,
+      "nightPay": 0,
+      "extra": 0,
+      "holidayPay": 0,
+      "total": 82560
+    }
+  },
+  {
+    "name": "overnight",
+    "start": "2026-10-19T19:00",
+    "rate": 10320,
+    "mode": "minimumHourly",
+    "duration": 540,
+    "breaks": [
+      [
+        180,
+        240
+      ]
+    ],
+    "expected": {
+      "worked": 480,
+      "night": 300,
+      "overtime": 0,
+      "base": 82560,
+      "nightPay": 25800,
+      "extra": 0,
+      "holidayPay": 0,
+      "total": 108360
+    }
+  },
+  {
+    "name": "merged",
+    "start": "2026-10-19T19:00",
+    "rate": 10320,
+    "duration": 540,
+    "breaks": [
+      [
+        210,
+        270
+      ],
+      [
+        180,
+        240
+      ]
+    ],
+    "expected": {
+      "worked": 450,
+      "night": 270,
+      "overtime": 0,
+      "base": 77400,
+      "nightPay": 23220,
+      "extra": 0,
+      "holidayPay": 0,
+      "total": 100620
+    }
+  },
+  {
+    "name": "extra",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "duration": 540,
+    "expected": {
+      "worked": 540,
+      "night": 0,
+      "overtime": 60,
+      "base": 92880,
+      "nightPay": 0,
+      "extra": 5160,
+      "holidayPay": 0,
+      "total": 98040
+    }
+  },
+  {
+    "name": "holiday year rollover",
+    "start": "2026-12-31T22:00",
+    "rate": 10320,
+    "holiday": true,
+    "duration": 540,
+    "expected": {
+      "worked": 540,
+      "night": 480,
+      "overtime": 60,
+      "base": 92880,
+      "nightPay": 41280,
+      "extra": 0,
+      "holidayPay": 51600,
+      "total": 185760
+    }
+  },
+  {
+    "name": "flat",
+    "start": "2026-10-19T21:00",
+    "rate": 10320,
+    "mode": "fixedDaily",
+    "fixed": 90000,
+    "duration": 540,
+    "expected": {
+      "worked": 540,
+      "night": 480,
+      "overtime": 60,
+      "base": 90000,
+      "nightPay": 0,
+      "extra": 0,
+      "holidayPay": 0,
+      "total": 90000
+    }
+  },
+  {
+    "name": "early",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "mode": "fixedDaily",
+    "fixed": 90000,
+    "duration": 270,
+    "scheduled": 510,
+    "breaks": [
+      [
+        120,
+        150
+      ]
+    ],
+    "expected": {
+      "worked": 240,
+      "night": 0,
+      "overtime": 0,
+      "base": 45000,
+      "nightPay": 0,
+      "extra": 0,
+      "holidayPay": 0,
+      "total": 45000
+    }
+  },
+  {
+    "name": "fraction",
+    "start": "2026-10-01T22:00",
+    "rate": 10000,
+    "duration": 5,
+    "expected": {
+      "worked": 5,
+      "night": 5,
+      "overtime": 0,
+      "base": 833,
+      "nightPay": 416,
+      "extra": 0,
+      "holidayPay": 0,
+      "total": 1250
+    }
+  },
+  {
+    "name": "invalidTimeRange",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "duration": 0,
+    "error": "invalidTimeRange"
+  },
+  {
+    "name": "invalidBreak",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "duration": 60,
+    "breaks": [
+      [
+        30,
+        61
+      ]
+    ],
+    "error": "invalidBreak"
+  },
+  {
+    "name": "missingEndTime",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "error": "missingEndTime"
+  },
+  {
+    "name": "invalidRate",
+    "start": "2026-10-19T09:00",
+    "rate": -1,
+    "duration": 60,
+    "error": "invalidRate"
+  },
+  {
+    "name": "missingFixedPay",
+    "start": "2026-10-19T09:00",
+    "rate": 10320,
+    "duration": 60,
+    "mode": "fixedDaily",
+    "error": "missingFixedPay"
+  },
+  {
+    "name": "missingHourlyRate",
+    "start": "2026-10-19T09:00",
+    "duration": 60,
+    "error": "missingHourlyRate"
+  },
+  {
+    "name": "reported",
+    "gross": 1000000,
+    "enrollment": "enrolled",
+    "pensionBase": 800000,
+    "healthBase": 900000,
+    "expected": {
+      "flatNet": 902826,
+      "employment": 9000,
+      "profileNet": 916394
+    }
+  },
+  {
+    "name": "no bases",
+    "gross": 1000000,
+    "enrollment": "enrolled",
+    "expected": {
+      "flatNet": 902826,
+      "employment": 9000
+    }
+  },
+  {
+    "name": "unknown",
+    "gross": 1000000,
+    "enrollment": "unknown",
+    "expected": {
+      "flatNet": 902826,
+      "employment": 9000
+    }
+  },
+  {
+    "name": "employment only",
+    "gross": 1000000,
+    "enrollment": "notEnrolled",
+    "expected": {
+      "flatNet": 902826,
+      "employment": 9000,
+      "profileNet": 991000
+    }
+  },
+  {
+    "name": "half won",
+    "gross": 500,
+    "enrollment": "notEnrolled",
+    "expected": {
+      "flatNet": 451,
+      "employment": 5,
+      "profileNet": 495
+    }
+  },
+  {
+    "name": "2026-10 130000",
+    "month": "2026-10",
+    "days": [
+      "2026-10-11",
+      "2026-10-12",
+      "2026-10-13",
+      "2026-10-14",
+      "2026-10-15"
+    ],
+    "expected": {
+      "total": 130000,
+      "days": 5,
+      "bonus": 80000,
+      "average": 26000
+    }
+  },
+  {
+    "name": "2026-10 50000",
+    "month": "2026-10",
+    "days": [
+      "2026-10-11",
+      "2026-10-12",
+      "2026-10-13",
+      "2026-10-14",
+      "2026-10-14"
+    ],
+    "expected": {
+      "total": 50000,
+      "days": 4,
+      "bonus": 0,
+      "average": 12500
+    }
+  },
+  {
+    "name": "2026-12 50000",
+    "month": "2026-12",
+    "days": [
+      "2026-12-27",
+      "2026-12-28",
+      "2026-12-29",
+      "2026-12-30",
+      "2026-12-31"
+    ],
+    "expected": {
+      "total": 50000,
+      "days": 5,
+      "bonus": 0,
+      "average": 10000
+    }
+  },
+  {
+    "name": "2027-01 80000",
+    "month": "2027-01",
+    "days": [
+      "2026-12-27",
+      "2026-12-28",
+      "2026-12-29",
+      "2026-12-30",
+      "2026-12-31"
+    ],
+    "expected": {
+      "total": 80000,
+      "days": 0,
+      "bonus": 80000,
+      "average": 0
+    }
+  }
+]
