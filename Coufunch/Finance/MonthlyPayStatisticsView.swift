@@ -71,7 +71,7 @@ struct MonthlyPayStatisticsView: View {
         func average(for mode: PayMode) -> Decimal? {
             guard completedShifts > 0 else { return nil }
             let amount = mode == .gross ? gross : net
-            return Decimal(NSDecimalNumber(decimal: amount).int64Value / Int64(completedShifts))
+            return Decimal(wholeWon(amount) / Int64(completedShifts))
         }
         func amount(for mode: PayMode) -> Double {
             NSDecimalNumber(decimal: mode == .gross ? gross : net).doubleValue
