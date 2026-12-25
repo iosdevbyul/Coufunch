@@ -6,13 +6,14 @@ import {
   checkMonth,
   type Book,
   type Site,
+  type Pattern,
   type Entry,
   type Profile,
   type Receipt,
 } from "./schema";
 import type { Change } from "./repository";
 
-export type Settings = Omit<Site, "id" | "rules">;
+export type Settings = Omit<Site, "id" | "rules" | "patterns">;
 export type Timing = Pick<
   Entry,
   | "start"
@@ -48,6 +49,24 @@ export function deleteSite(id: string): Change {
       throw new DataError("근무 기록이 있는 근무처는 삭제할 수 없어요.");
     b.sites = b.sites.filter((s) => s.id !== id);
     b.profiles = b.profiles.filter((p) => p.workplace !== id);
+  };
+}
+export function savePattern(
+  site: string,
+  input: Omit<Pattern, "id">,
+  id?: string,
+): Change {
+  return (b) => {
+    const target = find(b.sites, site);
+    const patterns = (target.patterns ??= []);
+    if (id) Object.assign(find(patterns, id), input);
+    else patterns.push({ ...input, id: newId() });
+  };
+}
+export function deletePattern(site: string, id: string): Change {
+  return (b) => {
+    const target = find(b.sites, site);
+    target.patterns = target.patterns?.filter((t) => t.id !== id);
   };
 }
 type Rule = Site["rules"][number];
@@ -89,18 +108,22 @@ export function saveEntry(workplace: string, t: Timing, id?: string): Change {
       Object.assign(row, timing);
       return;
     }
-    const rate = s.mode === "minimumHourly" ? minimumRate(start) : s.wage;
-    if (rate === null)
-      throw new DataError("해당 연도의 최저시급 정보가 없어요.");
     b.records.push({
       ...timing,
       id: newId(),
       workplace,
-      mode: s.mode,
-      ...(s.mode === "fixedDaily" ? { fixed: s.wage } : { rate }),
-      nightEnabled: s.nightEnabled,
-      overtimeEnabled: s.overtimeEnabled,
+      ...wageSnapshot(s, start),
     });
+  };
+}
+export function wageSnapshot(s: Site, start: string) {
+  const rate = s.mode === "minimumHourly" ? minimumRate(start) : s.wage;
+  if (rate === null) throw new DataError("해당 연도의 최저시급 정보가 없어요.");
+  return {
+    mode: s.mode,
+    ...(s.mode === "fixedDaily" ? { fixed: s.wage } : { rate }),
+    nightEnabled: s.nightEnabled,
+    overtimeEnabled: s.overtimeEnabled,
   };
 }
 export function deleteEntry(id: string): Change {
