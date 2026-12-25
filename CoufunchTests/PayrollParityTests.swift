@@ -13,6 +13,21 @@ final class PayrollParityTests: XCTestCase {
         let expected: [String: Int]?
     }
 
+    func testWholeWonAndDailyAveragePreserveRepeatingAmounts() {
+        let base = Decimal(10000) * 5 / 60
+        let night = Decimal(10000) * 5 / 120
+        XCTAssertEqual(wholeWon(base), 833)
+        XCTAssertEqual(wholeWon(-base), -833)
+        XCTAssertEqual(wholeWon(night), 416)
+        XCTAssertEqual(wholeWon(base + night), 1250)
+        XCTAssertEqual(wholeWon(Decimal(string: "12.9999")!), 12)
+        let summary = MonthlyPaySummary(completedDays: 2, basePay: base, nightPremium: night,
+            overtimePremium: 0, holidayPremium: 0, automaticIncentives: 0,
+            manualIncentives: 0, skippedSessions: 0)
+        XCTAssertEqual(summary.dailyAverage, 625)
+        XCTAssertEqual(summary.basePay, base)
+    }
+
     func testSharedCalculations() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "calculation-cases", withExtension: "json"))
         let cases = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: url))
@@ -23,16 +38,7 @@ final class PayrollParityTests: XCTestCase {
         func date(_ local: String) throws -> Date {
             try XCTUnwrap(formatter.date(from: local + ":00+09:00"))
         }
-        // Normalize only Decimal division residue before comparing whole won.
-        // Direct intValue can return zero for long repeating decimals.
-        func won(_ value: Decimal) -> Int {
-            var raw = value
-            var normalized = Decimal.zero
-            var integral = Decimal.zero
-            NSDecimalRound(&normalized, &raw, 18, .plain)
-            NSDecimalRound(&integral, &normalized, 0, .down)
-            return NSDecimalNumber(decimal: integral).intValue
-        }
+        func won(_ value: Decimal) -> Int { Int(wholeWon(value)) }
         for row in cases {
             var actual: [String: Int] = [:]
             if let gross = row.gross {

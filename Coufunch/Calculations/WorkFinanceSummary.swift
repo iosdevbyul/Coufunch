@@ -1,5 +1,17 @@
 import Foundation
 
+// Direct intValue can return zero for a long repeating Decimal. Remove
+// division residue at the shared contract precision, then truncate toward zero.
+// This conversion is only for whole-won presentation and daily averages.
+func wholeWon(_ amount: Decimal) -> Int64 {
+    var raw = amount
+    var normalized = Decimal.zero
+    var integral = Decimal.zero
+    NSDecimalRound(&normalized, &raw, 18, .plain)
+    NSDecimalRound(&integral, &normalized, 0, normalized < 0 ? .up : .down)
+    return NSDecimalNumber(decimal: integral).int64Value
+}
+
 struct MonthlyPaySummary {
     let completedDays: Int
     let basePay: Decimal
@@ -15,7 +27,7 @@ struct MonthlyPaySummary {
         guard completedDays > 0 else { return 0 }
         // Pay is displayed in whole KRW. Divide integral won amounts directly
         // to avoid Decimal/NSDecimalNumber division returning zero on device.
-        let grossWon = NSDecimalNumber(decimal: total).int64Value
+        let grossWon = wholeWon(total)
         return Decimal(grossWon / Int64(completedDays))
     }
 }

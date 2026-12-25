@@ -89,7 +89,7 @@ struct WorkSessionEntryView: View {
     }
 
     private func currency(_ amount: Decimal) -> String {
-        NSDecimalNumber(decimal: amount).intValue.formatted(.currency(code: "KRW"))
+        wholeWon(amount).formatted(.currency(code: "KRW"))
     }
 
     private var fixedPay: Decimal? {

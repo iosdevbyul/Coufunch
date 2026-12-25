@@ -489,7 +489,7 @@ struct WorkFinanceView: View {
     }
 
     private func money(_ amount: Decimal) -> String {
-        NSDecimalNumber(decimal: amount).intValue.formatted(.currency(code: "KRW"))
+        wholeWon(amount).formatted(.currency(code: "KRW"))
     }
 
     var body: some View {
