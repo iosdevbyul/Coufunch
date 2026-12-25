@@ -1,0 +1,34 @@
+/* Keep the scroll viewport entirely above the floating navigation, even mid-scroll. */
+main.with-banner {
+  min-height: 0;
+  height: calc(100vh - 94px - var(--safe));
+  height: calc(100dvh - 94px - var(--safe));
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+.with-banner fieldset::after {
+  display: none;
+}
+.ad-slot {
+  container-type: inline-size;
+}
+@container (width >= 240px) {
+  .ad-slot[data-state="displayed"] > span {
+    padding-top: 26px;
+  }
+}
+.ad-slot > span {
+  display: block;
+  color: var(--sub);
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+  text-align: center;
+}
+.ad-host {
+  width: 100%;
+}
+@container (width < 240px) {
+  .ad-slot > span {
+    display: none;
+  }
+}

@@ -3,10 +3,12 @@ import {
   cleanup,
   fireEvent,
   render,
+  waitFor,
   screen,
 } from "@testing-library/react";
 import { TDSMobileAITProvider } from "@toss/tds-mobile-ait";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { tossBanners } from "../src/features/advertising/sdk";
 import App from "../src/app/App";
 import { MemoryStore } from "./memory";
 import { repository } from "../src/data/repository";
@@ -72,6 +74,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 function mount(store: MemoryStore) {
   return render(
@@ -89,6 +93,7 @@ async function click(name: string) {
 test("근무처와 기록을 저장한 뒤 다시 열고 수정·삭제한다", async () => {
   const store = new MemoryStore();
   const app = mount(store);
+  expect(document.querySelector(".ad-host")).toBeNull();
   expect(screen.getByRole("status").textContent).toContain("불러오고");
   await screen.findByText("쿠뻔치");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
@@ -117,11 +122,14 @@ test("근무처와 기록을 저장한 뒤 다시 열고 수정·삭제한다", 
   expect((await repository(store).load()).records).toEqual([]);
 });
 test("손상된 데이터가 있으면 빈 장부를 저장하지 않는다", async () => {
+  enableTestBanners();
   const store = new MemoryStore("{");
   mount(store);
   expect((await screen.findByRole("alert")).textContent).toContain("원본");
   expect(screen.queryByText("저장하기")).toBeNull();
   expect(store.raw).toBe("{");
+  expect(document.querySelector(".ad-host")).toBeNull();
+  expect(tossBanners.initialize).not.toHaveBeenCalled();
 });
 
 test("저장 실패 후 입력한 설정을 유지해 다시 시도할 수 있다", async () => {
@@ -197,4 +205,87 @@ test("저장 중 사용자가 달라지면 이전 계정의 화면을 숨긴다"
   );
   expect(screen.queryByDisplayValue("12:00")).toBeNull();
   expect((await repository(store).load()).records).toHaveLength(0);
+});
+
+function enableTestBanners() {
+  vi.stubEnv("VITE_ADS_ENABLED", "true");
+  vi.stubEnv("VITE_ADS_MODE", "test");
+  vi.spyOn(tossBanners, "supported").mockReturnValue(true);
+  vi.spyOn(tossBanners, "initialize").mockResolvedValue();
+}
+test("홈과 수입 분석에서만 배너 한 개를 연결하고 화면 전환 시 제거한다", async () => {
+  enableTestBanners();
+  const destroy = vi.fn();
+  const attach = vi
+    .spyOn(tossBanners, "attach")
+    .mockImplementation((_group, host) => {
+      host.append(document.createElement("iframe"));
+      return { destroy };
+    });
+  const store = new MemoryStore();
+  const app = mount(store);
+  const slot = () => document.querySelector(".ad-host");
+  await screen.findByLabelText("근무처 이름");
+  expect(slot()).toBeNull();
+  fill("근무처 이름", "근무처");
+  fill("시급 (원)", "12000");
+  await click("저장하기");
+  await waitFor(() => expect(attach).toHaveBeenCalledOnce());
+  await click("다음 달");
+  expect(attach).toHaveBeenCalledOnce();
+  await click("근무 추가");
+  expect(slot()).toBeNull();
+  expect(destroy).toHaveBeenCalledOnce();
+  fill("출근", "09:00");
+  fill("퇴근", "17:00");
+  await click("저장하기");
+  await waitFor(() => expect(attach).toHaveBeenCalledTimes(2));
+  await click("삭제");
+  expect(slot()).toBeNull();
+  await click("닫기");
+  await click("수정");
+  expect(slot()).toBeNull();
+  await click("작성 취소");
+  await click("근무 달력");
+  expect(slot()).toBeNull();
+  await click("수입 분석");
+  await waitFor(() =>
+    expect(document.querySelectorAll(".ad-host iframe")).toHaveLength(1),
+  );
+  await click("설정");
+  expect(slot()).toBeNull();
+  fireEvent.click(screen.getByText("근무처 설정"));
+  expect(slot()).toBeNull();
+  app.unmount();
+  expect(destroy.mock.calls.length).toEqual(attach.mock.calls.length);
+});
+test("광고 연결 실패 후에도 급여와 지급액을 저장하고 다시 열 수 있다", async () => {
+  enableTestBanners();
+  vi.spyOn(tossBanners, "attach").mockImplementation(() => {
+    throw new Error("offline");
+  });
+  const store = await configured();
+  const app = mount(store);
+  await waitFor(() =>
+    expect(document.querySelector('[data-state="failed"]')).toBeTruthy(),
+  );
+  await click("근무 추가");
+  fill("출근", "09:00");
+  fill("퇴근", "17:00");
+  await click("저장하기");
+  await screen.findByText("세전 예상 88,000원");
+  await click("지급액 입력");
+  fireEvent.change(document.querySelector("input[name=amount]")!, {
+    target: { value: "81000" },
+  });
+  await click("저장하기");
+  await screen.findByText("81,000원");
+  app.unmount();
+  mount(store);
+  await screen.findByText("81,000원");
+  await click("수입 분석");
+  expect(screen.getAllByText("88,000원").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+  const row = (await repository(store).load()).records[0];
+  expect(row.receipt?.amount).toBe(81000);
 });
