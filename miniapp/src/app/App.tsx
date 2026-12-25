@@ -1,26 +1,40 @@
-import { Button, Top } from "@toss/tds-mobile";
-import { useEffect, useState } from "react";
+import { ConfirmDialog } from "@toss/tds-mobile";
+import { useState, useEffect, useRef, useMemo } from "react";
 import type { Repository } from "../data/repository";
-import { DataError, type Book } from "../data/schema";
-import { monthly, deleteEntry } from "../data/records";
+import { DataError, IdentityError, empty, type Book } from "../data/schema";
+import { monthly } from "../data/records";
 import { PayError } from "../domain/shift";
 import {
   WorkplaceForm,
-  DeleteButton,
   EntryForm,
   ProfileForm,
   ReceiptForm,
   RuleForm,
   PreferencesForm,
+  PatternForm,
   type Save,
 } from "./Editors";
+import { Confirm, type Decision } from "./dialog";
+import {
+  Calendar,
+  Home,
+  Income,
+  Settings,
+  Month,
+  type Panel,
+  type Tab,
+  type View,
+} from "./Screens";
+import { today } from "./presentation";
+import { Icon } from "./Artwork";
+import { usePlatform, closeMiniapp } from "./platform";
 
-function won(n: number) {
-  return n.toLocaleString("ko-KR") + "원";
-}
-function today() {
-  return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-}
+const destinations = {
+  home: "홈",
+  calendar: "근무 달력",
+  income: "수입 분석",
+  settings: "설정",
+};
 function message(error: unknown) {
   if (error instanceof DataError) return error.message;
   if (error instanceof PayError)
@@ -29,16 +43,6 @@ function message(error: unknown) {
       : "근무일과 출퇴근 시간을 확인해 주세요.";
   return "저장소에 접근하지 못했어요. 다시 불러와 저장 여부를 확인해 주세요.";
 }
-type Panel =
-  | "home"
-  | "addSite"
-  | "site"
-  | "entry"
-  | "rule"
-  | "profile"
-  | "receipt"
-  | "preferences";
-const status = { completed: "완료", confirmed: "확정", applied: "지원" };
 export default function App({ repo }: { repo: Repository }) {
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState("");
@@ -46,22 +50,29 @@ export default function App({ repo }: { repo: Repository }) {
   const [masked, setMasked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState("");
-  const [month, setMonth] = useState(today().slice(0, 7));
-  const [panel, setPanel] = useState<Panel>("home");
+  const [day, setDay] = useState(today());
+  const [tab, setTab] = useState<Tab>("home");
+  const [decision, ask] = useState<Decision>();
+  const lock = useRef(false);
+  const dirty = useRef(false);
+  const scroll = useRef(0);
+  const [panel, setPanel] = useState<Panel>();
   const [edit, setEdit] = useState<string>();
   useEffect(() => {
     let active = true;
     setBook(undefined);
+    setPanel(undefined);
+    setTab("home");
+    ask(undefined);
     setError("");
     repo.load().then(
       (b) => {
         if (!active) return;
         setBook(b);
         const latest = b.records[b.records.length - 1];
-        if (latest) {
-          setSelected(latest.workplace);
-          setMonth(latest.start.slice(0, 7));
-        }
+        setSelected(latest?.workplace ?? "");
+        setDay(today());
+        dirty.current = false;
       },
       (e) => {
         if (active) setError(message(e));
@@ -85,6 +96,9 @@ export default function App({ repo }: { repo: Repository }) {
         (e) => {
           if (check !== generation) return;
           setBook(undefined);
+          setPanel(undefined);
+          setTab("home");
+          ask(undefined);
           setError(message(e));
           setMasked(false);
         },
@@ -97,270 +111,283 @@ export default function App({ repo }: { repo: Repository }) {
     };
   }, [repo]);
   const site = book?.sites.find((s) => s.id === selected) ?? book?.sites[0];
+  const month = day.slice(0, 7);
+  const report = useMemo(
+    () => (book && site ? monthly(book, site.id, month) : undefined),
+    [book, site, month],
+  );
   const entry = book?.records.find((r) => r.id === edit);
   function open(next: Panel, id?: string) {
-    setPanel(next);
+    scroll.current = window.scrollY;
+    dirty.current = false;
     setEdit(id);
+    setPanel(next);
     setError("");
+  }
+  function go(next: Tab) {
+    setTab(next);
+    setError("");
+    scroll.current = 0;
     document.documentElement.scrollTop = 0;
   }
-  const save: Save = async (change, target, selectLast) => {
-    if (!book || busy) return;
+  function dismiss() {
+    setPanel(undefined);
+    setEdit(undefined);
+    setError("");
+    dirty.current = false;
+  }
+  function back() {
+    if (decision) {
+      ask(undefined);
+      return;
+    }
+    if (lock.current) return;
+    if (panel) {
+      if (dirty.current)
+        ask({
+          question: "저장하지 않은 변경 사항을 버릴까요?",
+          label: "버리기",
+          action: dismiss,
+        });
+      else dismiss();
+    } else if (tab !== "home") go("home");
+    else
+      closeMiniapp().catch(() =>
+        setError("화면 위의 닫기 버튼으로 종료해 주세요."),
+      );
+  }
+  usePlatform(back, !!panel || tab !== "home");
+  useEffect(() => {
+    const main = document.querySelector("main");
+    main?.focus({ preventScroll: true });
+    document.documentElement.scrollTop = panel ? 0 : scroll.current;
+  }, [panel, tab]);
+  const save: Save = async (change, date, last, workplace) => {
+    if (!book || lock.current) return;
+    lock.current = true;
     setBusy(true);
     try {
       const result = await repo.save(book, change);
       setBook(result);
-      if (selectLast) setSelected(result.sites[result.sites.length - 1].id);
-      if (target) setMonth(target);
-      open("home");
+      if (last) setSelected(result.sites[result.sites.length - 1].id);
+      if (workplace) setSelected(workplace);
+      if (date) setDay(date);
+      if (!result.sites.length || !site) {
+        go("home");
+        setDay(today());
+        setSelected("");
+      }
+      dismiss();
     } catch (e) {
+      if (e instanceof IdentityError) {
+        setBook(undefined);
+        setPanel(undefined);
+        setTab("home");
+        ask(undefined);
+      }
       setError(message(e));
       document.documentElement.scrollTop = 0;
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   };
-  const report = book && site ? monthly(book, site.id, month) : undefined;
+  const view: View | undefined =
+    book && site && report
+      ? { site, book, report, day, setDay, open, save, tab: go }
+      : undefined;
+  const editing = !!panel || !site;
   return (
-    <main>
-      <Top
-        title={<Top.TitleParagraph size={22}>쿠뻔치</Top.TitleParagraph>}
-        subtitleBottom={
-          <Top.SubtitleParagraph size={17}>
-            물류센터·일용직 근로자를 위한 근무 기록 및 급여 관리
-          </Top.SubtitleParagraph>
-        }
-      />
-      <div className="content">
+    <Confirm.Provider value={ask}>
+      <main className={editing ? "editing" : "dashboard"} tabIndex={-1}>
         {error && (
-          <div role="alert">
+          <div className="alert" role="alert">
             {error}
             <button
+              className="text"
               disabled={busy}
               onClick={() => {
-                open("home");
-                setReload((n) => n + 1);
+                const run = () => setReload((r) => r + 1);
+                if (dirty.current && book)
+                  ask({
+                    question: "수정한 내용을 버리고 다시 불러올까요?",
+                    label: "다시 불러오기",
+                    action: run,
+                  });
+                else run();
               }}
             >
               다시 불러오기
             </button>
           </div>
         )}
-        {!book && !error && <p role="status">기록을 불러오고 있어요.</p>}
+        {((!book && !error) || masked) && (
+          <p role="status" className="empty">
+            기록을 불러오고 있어요.
+          </p>
+        )}
         {book && (
-          <fieldset hidden={masked} disabled={busy || masked}>
-            {panel !== "home" && (
-              <button className="link" onClick={() => open("home")}>
-                ‹ 취소하고 돌아가기
-              </button>
-            )}
-            {(!site || panel === "site" || panel === "addSite") && (
-              <WorkplaceForm
-                site={panel === "site" ? site : undefined}
-                save={save}
-              />
-            )}
-            {panel === "preferences" && (
-              <PreferencesForm book={book} save={save} />
-            )}
-            {site && report && (
-              <>
-                {panel === "entry" && (
-                  <EntryForm
-                    site={site}
-                    entry={entry}
-                    recent={book.records[book.records.length - 1]}
-                    day={
-                      month === today().slice(0, 7) ? today() : month + "-01"
-                    }
+          <fieldset
+            disabled={busy || masked}
+            hidden={masked}
+            onChange={() => {
+              if (editing) dirty.current = true;
+            }}
+          >
+            {editing ? (
+              <div
+                className="sheet"
+                key={panel ?? "onboarding"}
+                onClick={(e) => {
+                  if (
+                    e.target instanceof Element &&
+                    e.target.closest("[data-edits-time]")
+                  )
+                    dirty.current = true;
+                }}
+                onInput={() => {
+                  dirty.current = true;
+                }}
+              >
+                {(!site || panel === "site" || panel === "addSite") && (
+                  <WorkplaceForm
+                    site={panel === "site" ? site : undefined}
                     save={save}
                   />
                 )}
-                {panel === "receipt" && entry && (
-                  <ReceiptForm entry={entry} save={save} />
+                {panel === "preferences" && (
+                  <PreferencesForm book={book} save={save} />
                 )}
-                {panel === "rule" && (
-                  <RuleForm
-                    site={site}
-                    rule={site.rules.find((r) => r.id === edit)}
-                    save={save}
-                  />
-                )}
-                {panel === "profile" && (
-                  <ProfileForm
-                    site={site}
-                    profile={report.profile}
-                    month={month}
-                    save={save}
-                  />
-                )}
-                {panel === "home" && (
+                {site && report && (
                   <>
-                    <div className="pair">
-                      <label>
-                        근무처
-                        <select
-                          value={site.id}
-                          onChange={(e) => setSelected(e.target.value)}
-                        >
-                          {book.sites.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        조회 월
-                        <input
-                          type="month"
-                          value={month}
-                          onChange={(e) => {
-                            if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))
-                              setMonth(e.target.value);
-                          }}
-                        />
-                      </label>
-                    </div>
-                    <section className="summary">
-                      <h2>완료한 근무 {report.summary.days}일 · 세전 예상</h2>
-                      <strong>{won(report.summary.total)}</strong>
-                      <p>
-                        출근 수당 {won(report.summary.bonus)} · 추가 인센티브{" "}
-                        {won(report.summary.manualPay)} 포함
-                      </p>
-                      {report.allowances.map((a) => (
-                        <p key={a.start + a.rule.id}>
-                          {
-                            site.rules.find((rule) => rule.id === a.rule.id)
-                              ?.name
-                          }{" "}
-                          · {a.earned} 귀속 · {won(a.rule.amount)}
-                          {a.due && " · " + a.due.slice(0, 10) + " 지급 예상"}
-                        </p>
-                      ))}
-                      <p>
-                        확정 근무 {won(report.summary.forecast.confirmed)} ·
-                        지원 근무 {won(report.summary.forecast.applied)} 별도
-                      </p>
-                      {report.coverage.net === null ? (
-                        <p>
-                          보험 가입 여부와 기준액을 설정하면 공제 후 예상액을 볼
-                          수 있어요.
-                        </p>
-                      ) : (
-                        <p>
-                          예상 보험료 {won(report.coverage.deductions!)} · 공제
-                          후 {won(report.coverage.net)}
-                        </p>
-                      )}
-                      {report.profile && (
-                        <p>
-                          건강보험 가입 요건 참고 ·{" "}
-                          {
-                            {
-                              enrolled: "충족 예상",
-                              notEnrolled: "미충족 예상",
-                              unknown: "판단 보류",
-                            }[report.screening]
-                          }
-                        </p>
-                      )}
-                      <p>2026년 보험료 추정 기준 · 소득세 미반영</p>
-                      <button onClick={() => open("profile")}>
-                        월별 보험 설정
-                      </button>
-                    </section>
-                    <Button display="block" onClick={() => open("entry")}>
-                      근무 추가
-                    </Button>
-                    <h2>근무 기록</h2>
-                    {!report.entries.length && (
-                      <p>이 달에 저장한 근무가 없어요.</p>
+                    {panel === "entry" && (
+                      <EntryForm
+                        book={book}
+                        site={site}
+                        entry={entry}
+                        day={day}
+                        save={save}
+                      />
                     )}
-                    {report.entries.map(
-                      ({ record: r, pay, gross, difference }) => (
-                        <article key={r.id}>
-                          <h3>
-                            {r.start.replace("T", " ")} · {status[r.status]}
-                          </h3>
-                          <strong>세전 예상 {won(gross)}</strong>
-                          <p>
-                            유급 {pay.worked}분 ·{" "}
-                            {r.mode === "fixedDaily"
-                              ? "일급 " + won(r.fixed!)
-                              : "시급 " + won(r.rate!)}
-                          </p>
-                          <p>
-                            기본 {won(pay.base)} · 야간 {won(pay.nightPay)} ·
-                            연장 {won(pay.extra)} · 휴일 {won(pay.holidayPay)} ·
-                            추가 {won(r.incentive ?? 0)}
-                          </p>
-                          {r.receipt && difference !== null && (
-                            <p>
-                              실제{" "}
-                              {r.receipt.basis === "net"
-                                ? "실수령액"
-                                : "세전 급여"}{" "}
-                              {won(r.receipt.amount)} ·{" "}
-                              {r.receipt.basis === "net"
-                                ? "간편 보험 공제 추정액"
-                                : "세전 예상액"}{" "}
-                              대비 {won(difference)} (출근 수당 제외 기준
-                              {r.receipt.included
-                                ? ", 실제 입금에 수당 포함"
-                                : ""}
-                              )
-                            </p>
-                          )}
-                          <div className="actions">
-                            <button onClick={() => open("entry", r.id)}>
-                              수정
-                            </button>
-                            {r.status === "completed" && (
-                              <button onClick={() => open("receipt", r.id)}>
-                                지급액 {r.receipt ? "수정" : "입력"}
-                              </button>
-                            )}
-                            <DeleteButton
-                              label="삭제"
-                              question="근무와 연결된 휴게·인센티브·입금 기록을 함께 삭제할까요?"
-                              onDelete={() => save(deleteEntry(r.id))}
-                            />
-                          </div>
-                        </article>
-                      ),
+                    {panel === "receipt" && entry && (
+                      <ReceiptForm entry={entry} save={save} />
                     )}
-                    <h2>출근 수당</h2>
-                    {site.rules.map((r) => (
-                      <button key={r.id} onClick={() => open("rule", r.id)}>
-                        {r.name} · {won(r.amount)} {r.enabled ? "" : "(중지)"}{" "}
-                        수정
-                      </button>
-                    ))}
-                    <button onClick={() => open("rule")}>수당 추가</button>
-                    <h2>설정</h2>
-                    <div className="actions">
-                      <button onClick={() => open("site")}>근무처 설정</button>
-                      <button onClick={() => open("addSite")}>
-                        근무처 추가
-                      </button>
-                      <button onClick={() => open("preferences")}>
-                        알림 선호
-                      </button>
-                    </div>
+                    {panel === "rule" && (
+                      <RuleForm
+                        site={site}
+                        rule={site.rules.find((r) => r.id === edit)}
+                        save={save}
+                      />
+                    )}
+                    {panel === "pattern" && (
+                      <PatternForm
+                        site={site}
+                        item={site.patterns?.find((t) => t.id === edit)}
+                        save={save}
+                      />
+                    )}
+                    {panel === "profile" && (
+                      <ProfileForm
+                        site={site}
+                        profile={report.profile}
+                        month={month}
+                        save={save}
+                      />
+                    )}
                   </>
                 )}
-              </>
+                {panel && (
+                  <button className="cancel" onClick={back}>
+                    작성 취소
+                  </button>
+                )}
+              </div>
+            ) : (
+              view && (
+                <>
+                  <header className="pageHead">
+                    <h1>{tab === "home" ? "내 급여" : destinations[tab]}</h1>
+                    <label className="picker">
+                      <Icon name="shift" size={18} />
+                      <select
+                        aria-label="근무처 선택"
+                        value={site.id}
+                        onChange={(e) => setSelected(e.target.value)}
+                      >
+                        {book.sites.map((s) => (
+                          <option value={s.id} key={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <Icon name="down" size={16} />
+                    </label>
+                  </header>
+                  <Month day={day} setDay={setDay} />
+                  {tab === "home" && <Home {...view} />}
+                  {tab === "calendar" && <Calendar {...view} />}
+                  {tab === "income" && <Income {...view} />}
+                  {tab === "settings" && (
+                    <Settings
+                      view={view}
+                      reset={() =>
+                        save((b) => {
+                          Object.assign(b, empty(), { revision: b.revision });
+                          delete b.preferences;
+                        })
+                      }
+                    />
+                  )}
+                  <nav aria-label="주요 메뉴">
+                    {(Object.keys(destinations) as Tab[]).map((key) => (
+                      <button
+                        key={key}
+                        aria-current={key === tab ? "page" : undefined}
+                        onClick={() => go(key)}
+                      >
+                        <Icon name={key} />
+                        {destinations[key]}
+                      </button>
+                    ))}
+                  </nav>
+                </>
+              )
             )}
-            {busy && <p role="status">저장 중이에요.</p>}
+            {busy && (
+              <p className="progress" role="status">
+                저장 중이에요.
+              </p>
+            )}
           </fieldset>
         )}
-        <footer>
-          쿠뻔치는 근무처와 제휴하지 않은 독립 서비스예요. 기록은 이 기기에만
-          저장되며 토스 앱을 삭제하면 사라져요.
-        </footer>
-      </div>
-    </main>
+      </main>
+      {decision && !masked && (
+        <ConfirmDialog
+          open
+          closeOnBackEvent={false}
+          onClose={() => ask(undefined)}
+          title={<ConfirmDialog.Title>{decision.question}</ConfirmDialog.Title>}
+          cancelButton={
+            <ConfirmDialog.CancelButton
+              type="button"
+              onClick={() => ask(undefined)}
+            >
+              닫기
+            </ConfirmDialog.CancelButton>
+          }
+          confirmButton={
+            <ConfirmDialog.ConfirmButton
+              type="button"
+              onClick={() => {
+                ask(undefined);
+                decision.action();
+              }}
+            >
+              {decision.label}
+            </ConfirmDialog.ConfirmButton>
+          }
+        />
+      )}
+    </Confirm.Provider>
   );
 }

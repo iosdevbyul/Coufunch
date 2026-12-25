@@ -19,6 +19,14 @@ const rule = v.strictObject({
   stack: flag,
   enabled: flag,
 });
+const pattern = v.strictObject({
+  id,
+  name: label,
+  start: v.pipe(natural, v.maxValue(1439)),
+  duration: v.pipe(natural, v.minValue(1)),
+  breaks: v.array(v.strictTuple([natural, natural])),
+});
+export type Pattern = v.InferOutput<typeof pattern>;
 const site = v.strictObject({
   id,
   name: label,
@@ -28,6 +36,7 @@ const site = v.strictObject({
   overtimeEnabled: flag,
   weekStart: v.pipe(natural, v.minValue(1), v.maxValue(7)),
   rules: v.array(rule),
+  patterns: v.optional(v.array(pattern)),
 });
 const receipt = v.strictObject({
   amount,
@@ -83,6 +92,7 @@ export type Entry = v.InferOutput<typeof record>;
 export type Profile = v.InferOutput<typeof profile>;
 export type Receipt = v.InferOutput<typeof receipt>;
 export class DataError extends Error {}
+export class IdentityError extends DataError {}
 export function empty(): Book {
   return { version: 1, revision: 0, sites: [], records: [], profiles: [] };
 }
@@ -109,6 +119,14 @@ export function validate(input: unknown): Book {
     )
       throw new DataError("급여 설정을 확인해 주세요.");
     for (const rule of s.rules) unique(rule.id);
+    for (const t of s.patterns ?? []) {
+      unique(t.id);
+      if (
+        t.start + t.duration > 2880 ||
+        t.breaks.some(([a, b]) => a >= b || b > t.duration)
+      )
+        throw new DataError("근무와 휴게 시간을 확인해 주세요.");
+    }
   }
   // Guard the domain against unsafe aggregate arithmetic, including malicious JSON.
   const totals = new Map<string, number>();

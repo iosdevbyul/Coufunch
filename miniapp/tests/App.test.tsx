@@ -1,10 +1,62 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { TDSMobileAITProvider } from "@toss/tds-mobile-ait";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../src/app/App";
 import { MemoryStore } from "./memory";
 import { repository } from "../src/data/repository";
 
+import { IdentityError } from "../src/data/schema";
+import { saveSite } from "../src/data/records";
+const bridge = vi.hoisted(() => ({
+  back: () => {},
+  close: vi.fn(async () => {}),
+  navigation: vi.fn(async () => {}),
+}));
+vi.mock("@apps-in-toss/web-framework", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@apps-in-toss/web-framework")>()),
+  graniteEvent: {
+    addEventListener: (_: string, { onEvent }: { onEvent: () => void }) => {
+      bridge.back = onEvent;
+      return () => {
+        bridge.back = () => {};
+      };
+    },
+  },
+  NavigationBar: { setOptions: bridge.navigation },
+  Screen: { close: bridge.close },
+  SafeArea: {
+    get: () => ({ bottom: 24, left: 0, right: 0 }),
+    subscribe: () => () => {},
+  },
+}));
+// TDS focus guards require a browser. Chrome exercises the real dialog separately.
+vi.mock("@toss/tds-mobile", async (importOriginal) => {
+  const module = await importOriginal<typeof import("@toss/tds-mobile")>();
+  type Slots = {
+    title: React.ReactNode;
+    cancelButton: React.ReactNode;
+    confirmButton: React.ReactNode;
+  };
+  return {
+    ...module,
+    ConfirmDialog: Object.assign(
+      ({ title, cancelButton, confirmButton }: Slots) => (
+        <div role="dialog">
+          {title}
+          {cancelButton}
+          {confirmButton}
+        </div>
+      ),
+      { Title: "h2", CancelButton: "button", ConfirmButton: "button" },
+    ),
+  };
+});
 beforeEach(() => {
   vi.stubGlobal("__appsInTossConstants", {
     safeAreaInsets: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -37,11 +89,10 @@ async function click(name: string) {
 test("근무처와 기록을 저장한 뒤 다시 열고 수정·삭제한다", async () => {
   const store = new MemoryStore();
   const app = mount(store);
-  expect(
-    screen.getByRole("heading", { level: 1, name: "쿠뻔치" }),
-  ).toBeTruthy();
-  expect(screen.getByRole("main").textContent).toContain(
-    "일용직 근로자를 위한 근무 기록 및 급여 관리",
+  expect(screen.getByRole("status").textContent).toContain("불러오고");
+  await screen.findByText("쿠뻔치");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
+    "일하고 있나요?",
   );
   await screen.findByLabelText("근무처 이름");
   fill("근무처 이름", "센터");
@@ -51,17 +102,18 @@ test("근무처와 기록을 저장한 뒤 다시 열고 수정·삭제한다", 
   fill("출근", "09:00");
   fill("퇴근", "17:00");
   await click("저장하기");
-  await screen.findByText("세전 예상 96,000원");
+  await screen.findByRole("article");
   app.unmount();
   mount(store);
   await screen.findByText("세전 예상 96,000원");
   await click("수정");
   fill("퇴근", "18:00");
   await click("저장하기");
+  await screen.findByRole("article");
   await screen.findByText("세전 예상 114,000원");
   await click("삭제");
   await click("삭제 확인");
-  await screen.findByText("이 달에 저장한 근무가 없어요.");
+  await screen.findByText("이달에 저장한 근무가 없어요.");
   expect((await repository(store).load()).records).toEqual([]);
 });
 test("손상된 데이터가 있으면 빈 장부를 저장하지 않는다", async () => {
@@ -86,4 +138,63 @@ test("저장 실패 후 입력한 설정을 유지해 다시 시도할 수 있�
   await click("저장하기");
   await screen.findByText("근무 추가");
   expect((await repository(store).load()).sites[0].wage).toBe(12345);
+});
+
+async function configured() {
+  const store = new MemoryStore();
+  const repo = repository(store);
+  await repo.save(
+    await repo.load(),
+    saveSite({
+      name: "근무처",
+      mode: "customHourly",
+      wage: 11000,
+      weekStart: 1,
+      nightEnabled: true,
+      overtimeEnabled: true,
+    }),
+  );
+  return store;
+}
+test("기본 뒤로가기는 확인창과 편집 화면을 먼저 닫고 홈에서만 종료한다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 달력");
+  expect(
+    document.documentElement.style.getPropertyValue("--inset-bottom"),
+  ).toBe("24px");
+  await click("근무 추가");
+  fill("출근", "11:30");
+  act(bridge.back);
+  await screen.findByRole("dialog");
+  act(bridge.back);
+  expect(screen.getByDisplayValue("11:30")).toBeTruthy();
+  act(bridge.back);
+  await click("버리기");
+  await screen.findByRole("heading", { name: "근무 달력" });
+  act(bridge.back);
+  await screen.findByRole("heading", { name: "내 급여" });
+  expect(bridge.navigation).toHaveBeenLastCalledWith({
+    withBackButton: false,
+    withTitle: true,
+  });
+  expect(bridge.close).not.toHaveBeenCalled();
+  act(bridge.back);
+  expect(bridge.close).toHaveBeenCalledOnce();
+});
+test("저장 중 사용자가 달라지면 이전 계정의 화면을 숨긴다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 추가");
+  fill("출근", "12:00");
+  fill("퇴근", "16:00");
+  vi.spyOn(store, "read").mockRejectedValueOnce(
+    new IdentityError("사용자 변경"),
+  );
+  await click("저장하기");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "사용자 변경",
+  );
+  expect(screen.queryByDisplayValue("12:00")).toBeNull();
+  expect((await repository(store).load()).records).toHaveLength(0);
 });

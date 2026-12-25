@@ -1,5 +1,5 @@
 import { Storage, User } from "@apps-in-toss/web-framework";
-import { DataError } from "./schema";
+import { IdentityError } from "./schema";
 import { repository } from "./repository";
 
 export function tossRepository() {
@@ -7,7 +7,7 @@ export function tossRepository() {
   async function key() {
     const user = await User.getAnonymousKey();
     if (user?.type !== "HASH" || !user.hash || (owner && owner !== user.hash))
-      throw new DataError(
+      throw new IdentityError(
         "사용자를 확인할 수 없어요. 미니앱을 다시 열어 주세요.",
       );
     owner = user.hash;
