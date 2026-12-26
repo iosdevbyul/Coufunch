@@ -1,3 +1,5 @@
+import { Banner } from "../features/advertising/Banner";
+import { bannerFor } from "../features/advertising/config";
 import { ConfirmDialog } from "@toss/tds-mobile";
 import { useState, useEffect, useRef, useMemo } from "react";
 import type { Repository } from "../data/repository";
@@ -53,6 +55,7 @@ export default function App({ repo }: { repo: Repository }) {
   const [day, setDay] = useState(today());
   const [tab, setTab] = useState<Tab>("home");
   const [decision, ask] = useState<Decision>();
+  const page = useRef<HTMLElement>(null);
   const lock = useRef(false);
   const dirty = useRef(false);
   const scroll = useRef(0);
@@ -118,13 +121,14 @@ export default function App({ repo }: { repo: Repository }) {
   );
   const entry = book?.records.find((r) => r.id === edit);
   function open(next: Panel, id?: string) {
-    scroll.current = window.scrollY;
+    scroll.current = page.current?.scrollTop || window.scrollY;
     dirty.current = false;
     setEdit(id);
     setPanel(next);
     setError("");
   }
   function go(next: Tab) {
+    if (page.current) page.current.scrollTop = 0;
     setTab(next);
     setError("");
     scroll.current = 0;
@@ -158,9 +162,12 @@ export default function App({ repo }: { repo: Repository }) {
   }
   usePlatform(back, !!panel || tab !== "home");
   useEffect(() => {
-    const main = document.querySelector("main");
+    const main = page.current;
     main?.focus({ preventScroll: true });
-    document.documentElement.scrollTop = panel ? 0 : scroll.current;
+    const scroller = main?.classList.contains("with-banner")
+      ? main
+      : document.documentElement;
+    scroller.scrollTop = panel ? 0 : scroll.current;
   }, [panel, tab]);
   const save: Save = async (change, date, last, workplace) => {
     if (!book || lock.current) return;
@@ -186,6 +193,7 @@ export default function App({ repo }: { repo: Repository }) {
         ask(undefined);
       }
       setError(message(e));
+      if (page.current) page.current.scrollTop = 0;
       document.documentElement.scrollTop = 0;
     } finally {
       lock.current = false;
@@ -197,9 +205,16 @@ export default function App({ repo }: { repo: Repository }) {
       ? { site, book, report, day, setDay, open, save, tab: go }
       : undefined;
   const editing = !!panel || !site;
+  const banner = editing ? null : bannerFor(tab);
   return (
     <Confirm.Provider value={ask}>
-      <main className={editing ? "editing" : "dashboard"} tabIndex={-1}>
+      <main
+        ref={page}
+        className={
+          editing ? "editing" : banner ? "dashboard with-banner" : "dashboard"
+        }
+        tabIndex={-1}
+      >
         {error && (
           <div className="alert" role="alert">
             {error}
@@ -337,6 +352,9 @@ export default function App({ repo }: { repo: Repository }) {
                         })
                       }
                     />
+                  )}
+                  {banner && !decision && !busy && !error && (
+                    <Banner key={banner.placement} config={banner} />
                   )}
                   <nav aria-label="주요 메뉴">
                     {(Object.keys(destinations) as Tab[]).map((key) => (

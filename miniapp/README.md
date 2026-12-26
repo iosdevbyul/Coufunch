@@ -53,12 +53,13 @@ build는 dist에 정적 파일을 생성합니다. bundle은 다시 빌드하고
 
 브라우저에서는 가상 데이터만 사용하세요. `npm run dev -- --mode screenshots`는 모의 SDK를 유지하면서 도구 패널을 숨깁니다. 화면 예시는 브라우저에서 직접 입력한 테스트 기록입니다. jsdom에서는 TDS 확인창을 대체하므로 실제 확인·취소 동작은 Chrome에서도 점검합니다.
 
-## 기기 확인
+## 광고 및 기기 확인
 
-1. [공식 샌드박스 안내](https://developers-apps-in-toss.toss.im/development/test/sandbox)에 따라 테스트 앱을 설치합니다. 워크스페이스의 개인 계정으로 로그인하고 coufunch를 선택한 뒤 등록된 스마트폰에서 토스 인증을 완료합니다.
-2. 브라우저 모의 SDK를 피하려면 개발 서버를 종료하고 miniapp에서 `npm run build` 후 `npm exec vite preview -- --host 127.0.0.1 --port 5173 --strictPort`를 실행합니다. iOS 시뮬레이터는 Mac의 로컬 서버를 사용하고 Android는 USB 연결 후 `adb reverse tcp:5173 tcp:5173`을 실행합니다.
-3. 샌드박스에서 `intoss://coufunch`를 열고 테스트 근무처와 기록을 저장합니다. 앱을 완전히 종료한 뒤 다시 열어 같은 기록과 금액이 복원되는지 확인합니다. 시급 변경 후 과거 기록 유지, 기록 수정, 삭제 후 재실행도 확인합니다.
-4. 샌드박스의 식별키는 모의 값입니다. 실제 사용자 간 분리와 네이티브 저장소의 유지 여부는 추후 승인된 콘솔 테스트 QR과 토스 앱에서 별도로 검증합니다. 운영 데이터가 있는 기기에서 삭제 테스트를 하지 마세요.
+광고는 기본으로 꺼져 있습니다. [배너 설정, 콘솔 등록, 테스트 및 개인정보 점검](docs/advertising.md)을 참고하세요. 테스트용 번들을 출시하지 마세요.
+
+1. SDK 3.x는 [전용 샌드박스 앱을 제공하지 않습니다](https://developers-apps-in-toss.toss.im/development/test/sandbox). 브라우저에서는 DevTools로 동작을 확인합니다.
+2. [토스앱 테스트](https://developers-apps-in-toss.toss.im/guide/operation/toss)에서 승인된 테스트 번들의 QR 코드를 스캔합니다. 테스트 근무처와 기록을 저장하고 앱을 완전히 종료한 뒤 같은 기록과 금액이 복원되는지 확인합니다.
+3. 시급 변경 후 과거 기록 유지, 수정, 삭제, 계정별 저장소 분리를 확인합니다. 운영 데이터가 있는 기기에서 삭제 테스트를 하지 마세요.
 
 SDK 3.x는 apps-in-toss.config.ts를 사용합니다. 콘솔의 한글 이름 쿠뻔치와 브랜드 아이콘을 확인하고 기본 내비게이션, 뒤로가기, 좁은 화면 줄바꿈과 화면 읽기를 검증하세요. 아이콘 URL은 제공되지 않았습니다. 기기 확인과 [비게임 출시 점검](https://developers-apps-in-toss.toss.im/checklist/app-nongame.md)은 남아 있습니다.
 
