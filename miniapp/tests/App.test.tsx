@@ -1,3 +1,4 @@
+import { ServiceInfo } from "../src/app/ServiceInfo";
 import {
   act,
   cleanup,
@@ -359,4 +360,79 @@ test("첫 설정에서 뒤로가기를 눌러도 작성 내용을 즉시 버리�
   act(bridge.back);
   await click("닫기");
   expect(screen.getByDisplayValue("센터")).toBeTruthy();
+});
+
+test("처음 시작할 때와 설정에서 개인정보와 이용 안내, 도움말을 볼 수 있다", async () => {
+  const app = mount(new MemoryStore());
+  await screen.findByText("서비스 정보");
+  app.unmount();
+  mount(await configured());
+  await click("설정");
+  for (const [label, content] of [
+    ["개인정보 처리 안내", "익명 식별값"],
+    ["서비스 이용 안내", "급여명세서"],
+    ["고객 지원", "저장 여부"],
+  ]) {
+    fireEvent.click(screen.getByText(label));
+    expect(screen.getByText(new RegExp(content)).closest("details")?.open).toBe(
+      true,
+    );
+  }
+  await click("전체 데이터 삭제");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+test("복귀 후 사용자 확인이 끝나기 전에는 배너를 요청하지 않는다", async () => {
+  enableTestBanners();
+  const destroy = vi.fn();
+  // Move past the session cooldown from a previously failed test banner.
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000);
+  const attach = vi.spyOn(tossBanners, "attach").mockReturnValue({ destroy });
+  const store = await configured();
+  mount(store);
+  await waitFor(() => expect(attach).toHaveBeenCalledTimes(1));
+  await changeVisibility(true);
+  expect(destroy).toHaveBeenCalledTimes(1);
+  let resume!: () => void;
+  vi.spyOn(store, "read").mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resume = () => resolve(store.raw);
+      }),
+  );
+  await changeVisibility(false);
+  expect(document.querySelector(".ad-host")).toBeNull();
+  expect(tossBanners.initialize).toHaveBeenCalledTimes(1);
+  await act(async () => resume());
+  await waitFor(() => expect(attach).toHaveBeenCalledTimes(2));
+  await changeVisibility(true);
+  vi.spyOn(store, "read").mockRejectedValueOnce(
+    new IdentityError("사용자 변경"),
+  );
+  await changeVisibility(false);
+  expect(document.querySelector(".ad-host")).toBeNull();
+  expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+test("승인된 안내문과 문의처가 있을 때만 전문과 연락 방법을 표시한다", () => {
+  const { rerender } = render(<ServiceInfo notices={{}} />);
+  expect(screen.queryByText("개인정보 처리방침")).toBeNull();
+  expect(screen.queryByText("서비스 이용약관")).toBeNull();
+  rerender(
+    <ServiceInfo
+      notices={{
+        privacy: "처리방침 본문",
+        terms: "약관 본문",
+        support: "문의 방법",
+      }}
+    />,
+  );
+  for (const [label, body] of [
+    ["개인정보 처리방침", "처리방침 본문"],
+    ["서비스 이용약관", "약관 본문"],
+    ["고객 지원", "문의 방법"],
+  ]) {
+    fireEvent.click(screen.getByText(label));
+    expect(screen.getByText(body).closest("details")?.open).toBe(true);
+  }
 });

@@ -5,9 +5,34 @@ export type BannerConfig = {
   environment: "test" | "production";
 };
 
-export function bannerFor(
+export function bannerFor(placement: string): BannerConfig | null {
+  // Keep both test and live inventory out of ordinary release builds.
+  if (import.meta.env.MODE === "production") return null;
+  const live = import.meta.env.MODE === "ad-live";
+  return selectBanner(placement, {
+    DEV: import.meta.env.DEV,
+    MODE: import.meta.env.MODE,
+    VITE_ADS_ENABLED: import.meta.env.VITE_ADS_ENABLED,
+    VITE_ADS_MODE: import.meta.env.VITE_ADS_MODE,
+    VITE_ADS_HOME_GROUP: live ? import.meta.env.VITE_ADS_HOME_GROUP : undefined,
+    VITE_ADS_INCOME_GROUP: live
+      ? import.meta.env.VITE_ADS_INCOME_GROUP
+      : undefined,
+    VITE_ADS_LIVE_APPROVED: live
+      ? import.meta.env.VITE_ADS_LIVE_APPROVED
+      : undefined,
+  });
+}
+
+export function selectBanner(
   placement: string,
-  env = import.meta.env,
+  env: Pick<ImportMetaEnv, "DEV" | "MODE"> & {
+    VITE_ADS_ENABLED?: string;
+    VITE_ADS_MODE?: string;
+    VITE_ADS_HOME_GROUP?: string;
+    VITE_ADS_INCOME_GROUP?: string;
+    VITE_ADS_LIVE_APPROVED?: string;
+  },
 ): BannerConfig | null {
   if (
     env.VITE_ADS_ENABLED !== "true" ||
@@ -18,7 +43,8 @@ export function bannerFor(
     return { placement, environment: "test", group: "ait-ad-test-banner-id" };
   if (
     env.DEV ||
-    env.MODE !== "production" ||
+    env.MODE !== "ad-live" ||
+    env.VITE_ADS_LIVE_APPROVED !== "true" ||
     env.VITE_ADS_MODE !== "production"
   )
     return null;

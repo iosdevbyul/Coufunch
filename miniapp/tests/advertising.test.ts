@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  bannerFor,
+  selectBanner,
   type BannerConfig,
 } from "../src/features/advertising/config";
 import { connectBanner } from "../src/features/advertising/lifecycle";
@@ -39,26 +39,37 @@ it("requires opt-in and separates production, QA and development builds", () => 
     DEV: false,
     MODE: "production",
     VITE_ADS_ENABLED: "true",
+    VITE_ADS_LIVE_APPROVED: "true",
     VITE_ADS_MODE: "production",
     VITE_ADS_HOME_GROUP: "",
     VITE_ADS_INCOME_GROUP: "",
   };
-  expect(bannerFor("home", prod)).toBeNull();
-  const env = { ...prod, VITE_ADS_HOME_GROUP: "fixture" };
-  expect(bannerFor("income", env)).toBeNull();
-  expect(bannerFor("home", env)?.group).toBe("fixture");
-  expect(bannerFor("home", { ...env, DEV: true })).toBeNull();
-  expect(bannerFor("home", { ...env, VITE_ADS_ENABLED: "false" })).toBeNull();
+  expect(selectBanner("home", prod)).toBeNull();
+  const configured = { ...prod, VITE_ADS_HOME_GROUP: "fixture" };
+  expect(selectBanner("home", configured)).toBeNull();
+  const env = { ...configured, MODE: "ad-live" };
   expect(
-    bannerFor("home", { ...env, VITE_ADS_HOME_GROUP: "ait-ad-test-banner-id" }),
+    selectBanner("home", { ...env, VITE_ADS_LIVE_APPROVED: "false" }),
+  ).toBeNull();
+  expect(selectBanner("income", env)).toBeNull();
+  expect(selectBanner("home", env)?.group).toBe("fixture");
+  expect(selectBanner("home", { ...env, DEV: true })).toBeNull();
+  expect(
+    selectBanner("home", { ...env, VITE_ADS_ENABLED: "false" }),
+  ).toBeNull();
+  expect(
+    selectBanner("home", {
+      ...env,
+      VITE_ADS_HOME_GROUP: "ait-ad-test-banner-id",
+    }),
   ).toBeNull();
   const qa = { ...prod, VITE_ADS_MODE: "test" };
-  expect(bannerFor("home", qa)).toBeNull();
-  expect(bannerFor("income", { ...qa, MODE: "ad-test" })?.group).toBe(
+  expect(selectBanner("home", qa)).toBeNull();
+  expect(selectBanner("income", { ...qa, MODE: "ad-test" })?.group).toBe(
     "ait-ad-test-banner-id",
   );
-  expect(bannerFor("settings", { ...qa, DEV: true })).toBeNull();
-  expect(bannerFor("calendar", env)).toBeNull();
+  expect(selectBanner("settings", { ...qa, DEV: true })).toBeNull();
+  expect(selectBanner("calendar", env)).toBeNull();
 });
 
 it("checks the host version and excludes sandbox production requests", () => {

@@ -1,3 +1,4 @@
+import { ServiceInfo } from "./ServiceInfo";
 import { Button } from "@toss/tds-mobile";
 import type { Book, Site } from "../data/schema";
 import { deleteEntry } from "../data/records";
@@ -513,13 +514,7 @@ export function Settings({
           onDelete={reset}
         />
       </section>
-      <footer>
-        <b>쿠뻔치 · Coufunch</b>
-        <p>
-          물류센터와 일용직 근로자를 위한 독립 서비스예요. 근무처 계정과
-          연결하지 않으며 예상 급여는 실제 지급액과 다를 수 있어요.
-        </p>
-      </footer>
+      <ServiceInfo />
     </>
   );
 }
