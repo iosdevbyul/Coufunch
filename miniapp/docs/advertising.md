@@ -1,6 +1,6 @@
 # Coufunch banner operations
 
-All work and pay features remain free. Advertising is off by default. No live group IDs, tracking library, ad server or additional npm dependency are included.
+All work and pay features remain free. Phase 8 locks live advertising off in `release.json`, even with all environment flags enabled. Changing this requires a separately authorized and reviewed source change. No live group IDs, tracking library, ad server or additional npm dependency are included.
 
 ## Configuration
 
@@ -60,10 +60,10 @@ Development and QA diagnostics log only the placement and lifecycle name. Loadin
 1. Check [In-app ads → Performance](https://developers-apps-in-toss.toss.im/guide/monetization/in-app-ad) for the 500 cumulative organic visitor threshold, restrictions and current eligibility. Do not manufacture traffic. Confirm terms, category, settlement and any review requirements in the actual workspace. No console approval has been verified.
 2. The [registration guide](https://developers-apps-in-toss.toss.im/guide/operation/register-business#in-app-ad-business-registration-grace-period) allows individuals to start under a limited deferral despite the general ad guide describing registration first. At KRW 5,000 cumulative estimated workspace revenue, approval of business and settlement details must be completed within five business days to avoid listing suspension. Verify the console permits deferral. This does not waive tax obligations.
 3. Register the applicable business and matching bank details in workspace information and request review. Follow [settlement requirements](https://developers-apps-in-toss.toss.im/guide/settlement) for monthly approval, applicable invoices, deductions and payment thresholds. Finish approval by month-end for that month's payout eligibility under deferral.
-4. In Coufunch → 인앱 광고, create two banner groups using the list format, one per placement. Check mediation category and copy each ID from its detail page. Allow up to two hours for network registration where applicable. Set the two production group variables in the release environment, then use the separate ad-live Vite mode with production ad settings and explicit approval only after authorization. Standard production mode always rejects ads. A local build does not register groups or submit the app.
+4. In Coufunch → 인앱 광고, create two banner groups using the list format, one per placement. Check mediation category and copy each ID from its detail page. Allow up to two hours for network registration where applicable. Set the two production group variables in the release environment, then use the separate ad-live Vite mode with production ad settings and explicit approval only after authorization. The current release lock must remain in place. Standard production mode always rejects ads. A local build does not register groups or submit the app.
 5. Use the console for impressions, eCPM, estimated revenue, frequency and format breakdowns, OS and period filters and monthly settlement. Check actual settlements separately from estimates.
 
-## Phase 7 privacy review
+## Privacy review
 
 The adapter receives the group ID, target element, presentation options and callbacks. It never receives the payroll book, workplace, wages, receipts, insurance, settings, anonymous storage key or user IDs. No custom tracking or fingerprinting is implemented. The platform and its ad networks may process their own data.
 

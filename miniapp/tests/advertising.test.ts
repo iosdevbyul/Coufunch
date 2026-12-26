@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   selectBanner,
+  bannerFor,
   type BannerConfig,
 } from "../src/features/advertising/config";
 import { connectBanner } from "../src/features/advertising/lifecycle";
@@ -28,6 +29,7 @@ vi.mock("@apps-in-toss/web-framework", () => ({
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   bridge.version = true;
   bridge.runtime = "toss";
@@ -269,4 +271,16 @@ it("limits the official SDK arguments to the test group, target and presentation
     variant: "card",
     callbacks,
   });
+});
+
+it("keeps both live placements off even with a fully populated live environment", () => {
+  vi.stubEnv("DEV", false);
+  vi.stubEnv("MODE", "ad-live");
+  vi.stubEnv("VITE_ADS_ENABLED", "true");
+  vi.stubEnv("VITE_ADS_MODE", "production");
+  vi.stubEnv("VITE_ADS_LIVE_APPROVED", "true");
+  vi.stubEnv("VITE_ADS_HOME_GROUP", "synthetic-home");
+  vi.stubEnv("VITE_ADS_INCOME_GROUP", "synthetic-income");
+  expect(bannerFor("home")).toBeNull();
+  expect(bannerFor("income")).toBeNull();
 });

@@ -6,9 +6,11 @@ Coufunch is an independent, free work log and income estimator. It uses Korean c
 
 ## Release preparation
 
-**Pending owner approval, console setup and device testing.** Start with the [release checklist](docs/release-checklist.md) and [Phase 8 procedure](docs/release-procedure.md). Review the [Korean listing and images](docs/store-listing.md), [privacy draft](docs/privacy-policy.md) and [terms draft](docs/terms-of-service.md). Initial setup and Settings include local guidance. Approved notices and support contact still need owner input.
+**Phase 8 test candidates only.** The owner reports that the existing console draft and public creator are saved. No console upload, agreement, review or publication has been authorized. Start with the [release checklist](docs/release-checklist.md) and [Phase 8 procedure](docs/release-procedure.md). Review the [Korean listing and images](docs/store-listing.md), [privacy draft](docs/privacy-policy.md) and [terms draft](docs/terms-of-service.md). Initial setup and Settings include local guidance. The support and privacy address is visible even on a blocked read. Legal operator identification, notice approvals, the new logo file and native results remain open.
 
-Run `node scripts/candidates.mjs` after checks on a clean committed MiniApp tree to generate and inspect both official bundles. Keep the printed record with its exact artifacts. Only `coufunch.ait` with advertising disabled may be considered for review. Keep `coufunch-ad-test.ait` private. No upload is part of packaging.
+[Release metadata](release.json) supplies the SDK appName, public service information and manifest fields. Version comes from [package.json](package.json). 쿠뻔치 / Coufunch 0.1.0 uses `coufunch`, public creator 조끼, subtitle 근무 기록과 예상 급여 관리, category 도구 > 계산기 > 금액·요금 계산 and coufunch.support@gmail.com. The developer is an individual without business registration. The public creator does not establish legal identity.
+
+Run `node scripts/candidates.mjs` after checks on a clean committed MiniApp tree to generate and inspect both official bundles. The generated `release.local/candidates.json` records both test candidates. Keep it with the exact binaries. The standard `coufunch.ait` has ads disabled. Neither file has release approval. Keep `coufunch-ad-test.ait` private. No upload is part of packaging.
 
 ## Local development
 

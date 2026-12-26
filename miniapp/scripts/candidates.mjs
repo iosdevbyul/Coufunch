@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, renameSync } from "node:fs";
+import {
+  readFileSync,
+  readdirSync,
+  renameSync,
+  mkdirSync,
+  writeFileSync,
+} from "node:fs";
 import { env } from "node:process";
 import { AITReader } from "@apps-in-toss/ait-format";
 
+const release = JSON.parse(readFileSync("release.json"));
+assert.equal(release.status, "test-candidate");
+assert.equal(release.legalApproval, "pending");
+assert.equal(release.productionAds, false);
+assert.equal(release.appName, "coufunch");
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const commit = git("rev-parse", "HEAD");
 function checkTree() {
@@ -47,11 +58,11 @@ async function candidate(qa) {
   const read = async (name) => Buffer.from(await reader.readEntry(name));
   const meta = JSON.parse(await read("bundle.json"));
   const pkg = JSON.parse(await read("project-package.json"));
-  assert.equal(reader.appName, "coufunch");
+  assert.equal(reader.appName, release.appName);
   assert(reader.deploymentId);
   assert.equal(reader.deploymentId, meta.deploymentId);
   assert.equal(meta.sdk.name, "@apps-in-toss/web-framework");
-  assert.equal(meta.config.appName, "coufunch");
+  assert.equal(meta.config.appName, release.appName);
   assert.deepEqual(meta.config.permissions, []);
   assert.equal(meta.config.navigationBar.withTitle, true);
   assert.deepEqual(reader.permissions, []);
@@ -84,6 +95,16 @@ async function candidate(qa) {
     (await read("sources/index.html")).toString(),
     /<title>쿠뻔치<\/title>/,
   );
+  for (const value of [
+    release.koreanName,
+    release.englishName,
+    release.publicCreator,
+    release.supportEmail,
+    release.subtitle,
+  ]) {
+    assert(js.includes(value), "Missing public service information");
+  }
+  assert.equal(js.includes("비공개 테스트 버전"), qa);
   assert(js.includes("coufunch.payroll."));
   if (!qa) assert(!js.includes("VITE_ADS_"));
   assert.doesNotMatch(
@@ -95,6 +116,7 @@ async function candidate(qa) {
   assert.equal(js.includes("[banner]"), qa);
   checkTree();
   return {
+    ...release,
     commit,
     file,
     bytes: bytes.length,
@@ -111,4 +133,7 @@ async function candidate(qa) {
 const privateQA = await candidate(true);
 const standard = await candidate(false);
 assert.notEqual(privateQA.deploymentId, standard.deploymentId);
-console.log(JSON.stringify([standard, privateQA], null, 2));
+const manifest = JSON.stringify([standard, privateQA], null, 2);
+mkdirSync("release.local", { recursive: true });
+writeFileSync("release.local/candidates.json", manifest + "\n");
+console.log(manifest);

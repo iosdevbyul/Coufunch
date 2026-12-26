@@ -1,3 +1,4 @@
+import { productionAds } from "../../../release.json";
 export type Placement = "home" | "income";
 export type BannerConfig = {
   placement: Placement;
@@ -9,6 +10,7 @@ export function bannerFor(placement: string): BannerConfig | null {
   // Keep both test and live inventory out of ordinary release builds.
   if (import.meta.env.MODE === "production") return null;
   const live = import.meta.env.MODE === "ad-live";
+  if (live && !productionAds) return null;
   return selectBanner(placement, {
     DEV: import.meta.env.DEV,
     MODE: import.meta.env.MODE,

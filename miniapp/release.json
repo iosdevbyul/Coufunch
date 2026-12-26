@@ -1,0 +1,13 @@
+{
+  "appName": "coufunch",
+  "koreanName": "쿠뻔치",
+  "englishName": "Coufunch",
+  "publicCreator": "조끼",
+  "developerType": "individual-without-business-registration",
+  "supportEmail": "coufunch.support@gmail.com",
+  "subtitle": "근무 기록과 예상 급여 관리",
+  "category": "도구 > 계산기 > 금액·요금 계산",
+  "productionAds": false,
+  "status": "test-candidate",
+  "legalApproval": "pending"
+}
