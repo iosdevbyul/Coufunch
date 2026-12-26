@@ -436,3 +436,29 @@ test("승인된 안내문과 문의처가 있을 때만 전문과 연락 방법�
     expect(screen.getByText(body).closest("details")?.open).toBe(true);
   }
 });
+
+test("설정에 공개 만든이와 문의처를 표시하고 미승인 문안은 노출하지 않는다", async () => {
+  mount(await configured());
+  await click("설정");
+  expect(screen.getByText("쿠뻔치 · Coufunch 0.1.0")).toBeTruthy();
+  expect(
+    screen.getByText("근무 기록과 예상 급여 관리 · 만든이 조끼"),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByText("고객 지원"));
+  expect(
+    screen.getByText("coufunch.support@gmail.com").closest("details")?.open,
+  ).toBe(true);
+  expect(screen.queryByText("개인정보 처리방침")).toBeNull();
+  expect(screen.queryByText("서비스 이용약관")).toBeNull();
+});
+
+test("저장소를 열 수 없어도 고객 지원 안내를 확인할 수 있다", async () => {
+  const broken = new MemoryStore("{");
+  mount(broken);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByText("고객 지원"));
+  expect(
+    screen.getByText("coufunch.support@gmail.com").closest("details")?.open,
+  ).toBe(true);
+  expect(broken.raw).toBe("{");
+});

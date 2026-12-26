@@ -280,6 +280,7 @@ export default function App({ repo }: { repo: Repository }) {
             </button>
           </div>
         )}
+        {read === "blocked" && <ServiceInfo />}
         {masked && read !== "blocked" && (
           <p role="status" className="empty">
             기록을 불러오고 있어요.
