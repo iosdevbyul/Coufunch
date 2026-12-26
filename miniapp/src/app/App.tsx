@@ -1,3 +1,4 @@
+import { ServiceInfo } from "./ServiceInfo";
 import { Banner } from "../features/advertising/Banner";
 import { bannerFor } from "../features/advertising/config";
 import { ConfirmDialog } from "@toss/tds-mobile";
@@ -246,7 +247,7 @@ export default function App({ repo }: { repo: Repository }) {
       ? { site, book, report, day, setDay, open, save, tab: go }
       : undefined;
   const editing = !!panel || !site;
-  const banner = editing ? null : bannerFor(tab);
+  const banner = editing || masked || stale ? null : bannerFor(tab);
   return (
     <Confirm.Provider value={ask}>
       <main
@@ -354,6 +355,7 @@ export default function App({ repo }: { repo: Repository }) {
                     )}
                   </>
                 )}
+                {!site && <ServiceInfo />}
                 {panel && (
                   <button className="cancel" onClick={back}>
                     작성 취소

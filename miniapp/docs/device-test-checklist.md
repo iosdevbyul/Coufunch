@@ -4,15 +4,7 @@
 
 ## Prepare builds
 
-Use Node.js 24 in `miniapp` after `npm ci`. The official builder writes the same filename each time. Save the private QA copy first, then generate the standard build.
-
-```sh
-export VITE_ADS_HOME_GROUP="" VITE_ADS_INCOME_GROUP=""
-VITE_ADS_ENABLED=true VITE_ADS_MODE=test npm run build -- --mode ad-test
-npm exec -- ait build
-cp coufunch.ait coufunch-ad-test.ait
-VITE_ADS_ENABLED=false VITE_ADS_MODE=disabled npm run bundle
-```
+Follow the [candidate procedure](release-procedure.md) on Node.js 24. Save the two hashes and deployment IDs. Test one version at a time.
 
 | File                 | Intended behavior                                              | iOS     | Android |
 | -------------------- | -------------------------------------------------------------- | ------- | ------- |
@@ -36,3 +28,13 @@ VITE_ADS_ENABLED=false VITE_ADS_MODE=disabled npm run bundle
 - [ ] Background an unsaved form and resume. Check restoration on unchanged storage and safe recovery after interruption, offline operation and a failed read. On an authorized second account verify isolation. Reset only one disposable test book and recheck the other.
 - [ ] In standard mode verify no banners. In test mode verify a single labeled banner below Home and Income content, with no overlap while scrolling. Check rapid tab changes, foreground return, keyboard, back, no fill and loss of connectivity. Editors, calendar, settings, confirmations and errors must remain ad-free.
 - [ ] Record exceptions or unavailable conditions as pending. Stop on data loss, account crossover, unexpected production traffic or blocked core functionality. Recheck the [non-game checklist](https://developers-apps-in-toss.toss.im/checklist/app-nongame) and [privacy and console requirements](advertising.md) before any release decision.
+
+## Phase 7 device evidence
+
+All four passes above remain pending. For each pass record the date, tester role, OS and version, device, Toss version, file, hash, commit, deployment ID, check, observed behavior, result and redacted issue reference. Never attach actual identifiers, private QR codes or pay data. Mark an unavailable condition pending.
+
+- [ ] Check the official top menu, report/share controls, close, Android system back and iOS swipe back. Dismiss a dialog before leaving its editor. At root verify exit and no duplicate back control. Verify any submitted routes. Check scroll, touch and screen changes for delays of two seconds or more, repeated bridge calls, unexpected memory or traffic spikes.
+- [ ] Open every notice with VoiceOver on iOS and TalkBack on Android. Confirm readable amounts, expanded state, focus after errors, full support text and no keyboard or safe-area obstruction at large text sizes.
+- [ ] Lock and resume with a visible amount, with an editor and with a pending confirmation. Check the app switcher and first foreground frames. Withhold or delay identity using supported test facilities if available. Confirm no previous user's content until a successful read, including on failure. Switch between two authorized accounts and repeat after a cold launch.
+- [ ] Using authorized diagnostics, count banner initialization, attachment and requests without logging payloads. Expect none on standard. On QA check no new requests while hidden, checking identity, blocked or stale, including rapid switches during initialization. Confirm teardown and at most one visible slot after recovery. Verify the official test creative and label without clicking. Record native host behavior separately from React tests.
+- [ ] Disconnect after launch, save, force-close and attempt a cold open offline. Distinguish host launch failure from storage failure. Restore connectivity and compare records. If supported, simulate read/write failure on disposable data. Check recovery without silent reset or duplicate entries, including a write with unconfirmed outcome. Verify Settings reset after restart under each test account independently.

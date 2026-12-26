@@ -6,12 +6,13 @@ All work and pay features remain free. Advertising is off by default. No live gr
 
 These public values are embedded by Vite at build time. Never put credentials in them. Rebuild after changing settings.
 
-| Variable                | Behavior                                                                                                                                            |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_ADS_ENABLED`      | Only the exact string `true` enables the feature.                                                                                                   |
-| `VITE_ADS_MODE`         | `test` for Vite development or a dedicated `ad-test` build. `production` for a standard production build only. Other combinations disable requests. |
-| `VITE_ADS_HOME_GROUP`   | Console list banner group for the end of Home.                                                                                                      |
-| `VITE_ADS_INCOME_GROUP` | Separate console list banner group for the end of Income Analysis.                                                                                  |
+| Variable                 | Behavior                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_ADS_ENABLED`       | Only the exact string `true` enables the feature.                                                                                                             |
+| `VITE_ADS_MODE`          | `test` for Vite development or a dedicated `ad-test` build. `production` only for a separately approved `ad-live` build. Other combinations disable requests. |
+| `VITE_ADS_LIVE_APPROVED` | Only `true` allows live selection in `ad-live`. This is a configuration safeguard. Confirm owner approval and actual console eligibility independently.       |
+| `VITE_ADS_HOME_GROUP`    | Console list banner group for the end of Home.                                                                                                                |
+| `VITE_ADS_INCOME_GROUP`  | Separate console list banner group for the end of Income Analysis.                                                                                            |
 
 Missing, blank, whitespace-containing or official test-prefixed live IDs disable their respective placements. A group ID does not establish eligibility. Keep ads disabled until console and disclosure checks are complete.
 
@@ -48,7 +49,7 @@ cp coufunch.ait coufunch-ad-test.ait
 
 [Attach](https://developers-apps-in-toss.toss.im/documentation/sdk/domains-api/ads/ads.attachbanner) a single card to an empty, full-width element. Allow the SDK to size the text banner (nominally 88px) and suppress it below 240px. The scroll region ends above navigation. Preserve creative controls and labeling. Follow the [non-game checklist](https://developers-apps-in-toss.toss.im/checklist/app-nongame) and [placement rules](https://developers-apps-in-toss.toss.im/guide/monetization/in-app-ad#policy). No ads in editors, setup, calendar, settings, confirmation or error recovery.
 
-Wait for visibility before attaching. The SDK controls refresh on resume. Destroy the handle on exit, failure, no fill or a 15-second render timeout. After failure, suppress requests for the group for one minute. Revisit is required and there is no retry timer. Restricted inventory (error 1005, supported since WebView 3.0.5) stays off for the session.
+Unmount on masking. Only mount a fresh slot on an eligible view after successful identity and storage checks. The SDK controls refresh while mounted. Destroy the handle on exit, failure, no fill or a 15-second render timeout. After failure, suppress requests for the group for one minute. Revisit is required and there is no retry timer. Restricted inventory (error 1005, supported since WebView 3.0.5) stays off for the session.
 
 Development and QA diagnostics log only the placement and lifecycle name. Loading starts before initialization, ready means initialization completed, and displayed maps to onAdRendered. Impression and viewability use the separate official callbacks. There is no banner dismissal callback. Destruction is local cleanup. No simulated clicks, billing events or external diagnostics.
 
@@ -59,7 +60,7 @@ Development and QA diagnostics log only the placement and lifecycle name. Loadin
 1. Check [In-app ads → Performance](https://developers-apps-in-toss.toss.im/guide/monetization/in-app-ad) for the 500 cumulative organic visitor threshold, restrictions and current eligibility. Do not manufacture traffic. Confirm terms, category, settlement and any review requirements in the actual workspace. No console approval has been verified.
 2. The [registration guide](https://developers-apps-in-toss.toss.im/guide/operation/register-business#in-app-ad-business-registration-grace-period) allows individuals to start under a limited deferral despite the general ad guide describing registration first. At KRW 5,000 cumulative estimated workspace revenue, approval of business and settlement details must be completed within five business days to avoid listing suspension. Verify the console permits deferral. This does not waive tax obligations.
 3. Register the applicable business and matching bank details in workspace information and request review. Follow [settlement requirements](https://developers-apps-in-toss.toss.im/guide/settlement) for monthly approval, applicable invoices, deductions and payment thresholds. Finish approval by month-end for that month's payout eligibility under deferral.
-4. In Coufunch → 인앱 광고, create two banner groups using the list format, one per placement. Check mediation category and copy each ID from its detail page. Allow up to two hours for network registration where applicable. Set the two production group variables in the release environment, then set mode to production and enable only after authorization. A local build does not register groups or submit the app.
+4. In Coufunch → 인앱 광고, create two banner groups using the list format, one per placement. Check mediation category and copy each ID from its detail page. Allow up to two hours for network registration where applicable. Set the two production group variables in the release environment, then use the separate ad-live Vite mode with production ad settings and explicit approval only after authorization. Standard production mode always rejects ads. A local build does not register groups or submit the app.
 5. Use the console for impressions, eCPM, estimated revenue, frequency and format breakdowns, OS and period filters and monthly settlement. Check actual settlements separately from estimates.
 
 ## Phase 7 privacy review

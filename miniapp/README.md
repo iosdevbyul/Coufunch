@@ -4,6 +4,12 @@ Coufunch is an independent, free work log and income estimator. It uses Korean c
 
 [Integration report](docs/qa-report.md) · [Private device checklist](docs/device-test-checklist.md) · [Banner configuration](docs/advertising.md)
 
+## Release preparation
+
+**Pending owner approval, console setup and device testing.** Start with the [release checklist](docs/release-checklist.md) and [Phase 8 procedure](docs/release-procedure.md). Review the [Korean listing and images](docs/store-listing.md), [privacy draft](docs/privacy-policy.md) and [terms draft](docs/terms-of-service.md). Initial setup and Settings include local guidance. Approved notices and support contact still need owner input.
+
+Run `node scripts/candidates.mjs` after checks on a clean committed MiniApp tree to generate and inspect both official bundles. Keep the printed record with its exact artifacts. Only `coufunch.ait` with advertising disabled may be considered for review. Keep `coufunch-ad-test.ait` private. No upload is part of packaging.
+
 ## Local development
 
 Use Node.js 24 and npm. From the repository root run

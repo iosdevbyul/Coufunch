@@ -3,6 +3,9 @@ import react from "@vitejs/plugin-react";
 
 import aitDevtools from "@apps-in-toss/devtools/unplugin";
 
-export default defineConfig(({ mode }) => ({
-  plugins: [aitDevtools.vite({ panel: mode !== "screenshots" }), react()],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [
+    command === "serve" && aitDevtools.vite({ panel: mode !== "screenshots" }),
+    react(),
+  ],
 }));
