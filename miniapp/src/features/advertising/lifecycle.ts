@@ -97,9 +97,11 @@ export function connectBanner(
     report("unavailable");
     return () => stop("disposed");
   }
-  document.addEventListener("visibilitychange", start);
-  // Skip a discarded StrictMode mount and let the dashboard render before invoking the bridge.
-  const task = window.setTimeout(start, 0);
+  // Do not attach a new slot for a transient tab or a rapidly reopened dialog.
+  const task = window.setTimeout(() => {
+    document.addEventListener("visibilitychange", start);
+    void start();
+  }, 200);
   return () => {
     window.clearTimeout(task);
     stop("disposed");

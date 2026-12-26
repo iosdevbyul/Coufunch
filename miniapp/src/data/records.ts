@@ -158,7 +158,15 @@ export function preferences(value?: Book["preferences"]): Change {
 export function monthly(b: Book, workplace: string, month: string) {
   checkMonth(month);
   const site = find(b.sites, workplace);
-  const sessions = b.records.filter((r) => r.workplace === workplace);
+  // A week ending in this month can begin at most six civil days earlier.
+  // Shift pay, insurance days and manual incentives still use the start month.
+  const lower = new Date(Date.parse(month + "-01T00:00Z") - 6 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const upper = month + "-31T23:59";
+  const sessions = b.records.filter(
+    (r) => r.workplace === workplace && r.start >= lower && r.start <= upper,
+  );
   const manual = sessions.map((r) => ({
     sessionId: r.id,
     day: r.start.slice(0, 10),

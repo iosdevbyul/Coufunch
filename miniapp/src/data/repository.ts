@@ -5,7 +5,7 @@ export interface Store {
 }
 export type Change = (book: Book) => void;
 export interface Repository {
-  load(): Promise<Book>;
+  load(current?: Book): Promise<Book>;
   save(current: Book, change: Change): Promise<Book>;
 }
 function decode(raw: string | null) {
@@ -37,9 +37,13 @@ export function repository(store: Store): Repository {
     return book;
   }
   return {
-    async load() {
+    async load(current) {
       await writer;
-      return snapshot(await store.read());
+      const raw = await store.read();
+      // A resume check must compare the actual document even if revisions coincide.
+      return current && originals.get(current) === raw
+        ? current
+        : snapshot(raw);
     },
     save(current, change) {
       const task = writer.then(async () => {

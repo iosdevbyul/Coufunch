@@ -251,3 +251,75 @@ it("allows different starts on one day, merges overlaps and scopes queries by si
   expect(first.summary.forecast.applied).toBeGreaterThan(0);
   expect(monthly(b, other, "2026-12").entries).toHaveLength(1);
 });
+
+it("restores a committed write even when the caller never receives confirmation", async () => {
+  const { repo, store, id, book } = await setup();
+  vi.spyOn(store, "write").mockImplementationOnce(async (raw) => {
+    store.raw = raw;
+    throw new Error("interrupted after commit");
+  });
+  await expect(repo.save(book, saveEntry(id, timing))).rejects.toThrow(
+    "interrupted",
+  );
+  const persisted = store.raw;
+  await expect(repo.save(book, saveEntry(id, timing))).rejects.toThrow("변경");
+  expect(store.raw).toBe(persisted);
+  const restored = await repository(store).load();
+  expect(restored.records).toHaveLength(1);
+  expect(restored.revision).toBe(book.revision + 1);
+});
+it("rejects a duplicate submit using the same revision and detects same-revision replacement", async () => {
+  const { repo, store, id, book } = await setup();
+  const changes = await Promise.allSettled([
+    repo.save(book, saveEntry(id, timing)),
+    repo.save(book, saveEntry(id, timing)),
+  ]);
+  expect(changes.map((c) => c.status)).toEqual(["fulfilled", "rejected"]);
+  const original = await repo.load();
+  expect(await repo.load(original)).toBe(original);
+  const changed = { ...original, records: [] };
+  store.raw = JSON.stringify(changed);
+  expect(await repo.load(original)).toEqual(changed);
+  await expect(
+    repo.save(original, deleteEntry(original.records[0].id)),
+  ).rejects.toThrow("변경");
+});
+it("retains all six prior days for a January 1 week end without leaking monthly pay", async () => {
+  const { repo, id, book } = await setup();
+  const saved = await repo.save(book, (b) => {
+    saveSite({ ...settings, weekStart: 7 }, id)(b);
+    for (const period of ["monthly", "weekly"] as const)
+      saveRule(id, {
+        period,
+        required: 6,
+        name: period,
+        stack: true,
+        enabled: true,
+        amount: 60000,
+      })(b);
+    for (let d = 1; d <= 31; d++) {
+      saveEntry(id, {
+        ...timing,
+        start: "2026-12-" + String(d).padStart(2, "0") + "T22:00",
+        incentive: 1000,
+      })(b);
+    }
+    saveEntry(id, { ...timing, start: "2027-01-01T06:00", scheduled: 660 })(b);
+    saveEntry(id, {
+      ...timing,
+      start: "2027-01-01T22:00",
+      status: "confirmed",
+      incentive: 1000,
+    })(b);
+  });
+  const report = monthly(saved, id, "2027-01");
+  expect(report.summary).toMatchObject({
+    days: 1,
+    bonus: 60000,
+    manualPay: 0,
+    forecast: { confirmed: 210000 },
+  });
+  expect(report.allowances.map((a) => a.start)).toEqual(["2026-12-26"]);
+  expect(report.entries).toHaveLength(2);
+  expect(report.summary.total).toBe(report.entries[1].gross + 60000);
+});

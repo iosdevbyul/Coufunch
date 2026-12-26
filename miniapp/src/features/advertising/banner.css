@@ -1,14 +1,3 @@
-/* Keep the scroll viewport entirely above the floating navigation, even mid-scroll. */
-main.with-banner {
-  min-height: 0;
-  height: calc(100vh - 94px - var(--safe));
-  height: calc(100dvh - 94px - var(--safe));
-  overflow-y: auto;
-  padding-bottom: 12px;
-}
-.with-banner fieldset::after {
-  display: none;
-}
 .ad-slot {
   container-type: inline-size;
 }

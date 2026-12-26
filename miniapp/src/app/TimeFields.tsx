@@ -57,6 +57,7 @@ export function TimeFields({
             <button
               type="button"
               data-edits-time
+              aria-label={"휴게 " + (i + 1) + " 삭제"}
               className="text"
               onClick={() =>
                 set({ ...data, rests: data.rests.filter((_, j) => j !== i) })
@@ -71,6 +72,12 @@ export function TimeFields({
               <label key={k}>
                 {k === 0 ? "휴게 시작 (분)" : "휴게 종료 (분)"}
                 <input
+                  aria-label={
+                    (k ? "휴게 종료 (분)" : "휴게 시작 (분)") +
+                    " · " +
+                    (i + 1) +
+                    "번째"
+                  }
                   name={(k ? "to" : "from") + i}
                   type="number"
                   min="0"
