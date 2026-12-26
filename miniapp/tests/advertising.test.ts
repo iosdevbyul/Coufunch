@@ -71,10 +71,10 @@ it("checks the host version and excludes sandbox production requests", () => {
 it("shares host initialization and disposes an abandoned slot before attaching", async () => {
   vi.useFakeTimers();
   const old = session(tossBanners);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(200);
   old.dispose();
   const next = session(tossBanners);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(200);
   expect(bridge.init).toHaveBeenCalledTimes(1);
   bridge.init.mock.calls[0][0].callbacks.onInitialized();
   await vi.advanceTimersByTimeAsync(0);
@@ -130,7 +130,7 @@ it("defers hidden loads, leaves refresh to Toss, and ignores late events", async
   vi.useFakeTimers();
   visibility(true);
   const s = session();
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(200);
   expect(s.sdk.initialize).not.toHaveBeenCalled();
   visibility(false);
   visibility(false);
@@ -185,7 +185,7 @@ it.each([
       target.append("partial");
       return { destroy: s.destroy };
     });
-  await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(201);
   if (kind === "no-fill") s.events.onNoFill?.(payload);
   if (kind === "render")
     s.events.onAdFailedToRender?.({
@@ -221,7 +221,7 @@ it("does not attach if the app goes into the background during initialization", 
       complete = resolve;
     }),
   );
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(200);
   visibility(true);
   complete();
   await vi.advanceTimersByTimeAsync(0);
@@ -229,4 +229,33 @@ it("does not attach if the app goes into the background during initialization", 
   visibility(false);
   expect(s.sdk.attach).toHaveBeenCalledOnce();
   s.dispose();
+});
+
+it("cancels transient mounts before requesting a slot and disposes the final handle", async () => {
+  vi.useFakeTimers();
+  for (let i = 0; i < 10; i++) {
+    const s = session();
+    await vi.advanceTimersByTimeAsync(60);
+    s.dispose();
+    expect(s.sdk.initialize).not.toHaveBeenCalled();
+  }
+  const last = session();
+  await vi.advanceTimersByTimeAsync(250);
+  expect(last.sdk.attach).toHaveBeenCalledOnce();
+  last.dispose();
+  visibility(true);
+  visibility(false);
+  expect(last.destroy).toHaveBeenCalledOnce();
+  expect(last.sdk.attach).toHaveBeenCalledOnce();
+});
+it("limits the official SDK arguments to the test group, target and presentation callbacks", () => {
+  const node = document.createElement("div");
+  const callbacks = { onNoFill: vi.fn() };
+  const id = "ait-ad-test-banner-id";
+  tossBanners.attach(id, node, callbacks);
+  expect(bridge.attach).toHaveBeenLastCalledWith(id, node, {
+    theme: "light",
+    variant: "card",
+    callbacks,
+  });
 });

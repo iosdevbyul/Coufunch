@@ -289,3 +289,74 @@ test("광고 연결 실패 후에도 급여와 지급액을 저장하고 다시 
   const row = (await repository(store).load()).records[0];
   expect(row.receipt?.amount).toBe(81000);
 });
+
+async function changeVisibility(hidden: boolean) {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+test("복귀하면 다른 창의 수정 내용을 표시하고 이전 확인창은 닫는다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("설정");
+  await click("전체 데이터 삭제");
+  await changeVisibility(true);
+  const repo = repository(store);
+  const b = await repo.load();
+  await repo.save(b, (draft) => {
+    draft.sites[0].name = "바뀐 근무처";
+  });
+  await changeVisibility(false);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("option", { name: "바뀐 근무처" })).toBeTruthy();
+});
+test("복귀 중 읽기 실패는 작성 중인 근무를 숨기고 재시도 후 복원한다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 추가");
+  fill("출근", "08:15");
+  await changeVisibility(true);
+  vi.spyOn(store, "read").mockRejectedValueOnce(Error());
+  await changeVisibility(false);
+  expect(screen.getByRole("alert")).toBe(document.activeElement);
+  expect(screen.getByDisplayValue("08:15").closest("fieldset")?.hidden).toBe(
+    true,
+  );
+  await click("다시 불러오기");
+  await screen.findByRole("button", { name: "저장하기" });
+  expect(screen.getByDisplayValue("08:15").closest("fieldset")?.hidden).toBe(
+    false,
+  );
+});
+test("다른 창에서 장부가 변경되면 작성 내용을 유지하고 덮어쓰기를 막는다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 추가");
+  fill("출근", "09:30");
+  await changeVisibility(true);
+  const repo = repository(store);
+  const saved = await repo.save(await repo.load(), (b) => {
+    b.sites = [];
+  });
+  await changeVisibility(false);
+  expect(screen.getByDisplayValue("09:30")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "저장하기" }).matches(":disabled"),
+  ).toBe(true);
+  await click("다시 불러오기");
+  await click("닫기");
+  expect(screen.getByDisplayValue("09:30")).toBeTruthy();
+  await click("다시 불러오기");
+  fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]);
+  await screen.findByLabelText("근무처 이름");
+  expect(await repo.load()).toEqual(saved);
+});
+test("첫 설정에서 뒤로가기를 눌러도 작성 내용을 즉시 버리지 않는다", async () => {
+  mount(new MemoryStore());
+  await screen.findByLabelText("근무처 이름");
+  fill("근무처 이름", "센터");
+  act(bridge.back);
+  await click("닫기");
+  expect(screen.getByDisplayValue("센터")).toBeTruthy();
+});

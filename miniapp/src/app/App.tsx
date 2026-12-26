@@ -48,71 +48,89 @@ function message(error: unknown) {
 export default function App({ repo }: { repo: Repository }) {
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
-  const [masked, setMasked] = useState(false);
+  const [read, setRead] = useState<
+    "loading" | "active" | "hidden" | "checking" | "blocked"
+  >(document.hidden ? "hidden" : "loading");
+  const masked = read !== "active";
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState("");
   const [day, setDay] = useState(today());
   const [tab, setTab] = useState<Tab>("home");
   const [decision, ask] = useState<Decision>();
   const page = useRef<HTMLElement>(null);
+  const resumeScroll = useRef<number>();
   const lock = useRef(false);
   const dirty = useRef(false);
   const scroll = useRef(0);
   const [panel, setPanel] = useState<Panel>();
   const [edit, setEdit] = useState<string>();
-  useEffect(() => {
-    let active = true;
+  function reload() {
     setBook(undefined);
     setPanel(undefined);
+    setEdit(undefined);
     setTab("home");
     ask(undefined);
     setError("");
-    repo.load().then(
-      (b) => {
+    dirty.current = false;
+    setStale(false);
+    setRead("loading");
+  }
+  useEffect(() => {
+    function visibility() {
+      if (document.hidden)
+        resumeScroll.current = page.current?.scrollTop || window.scrollY;
+      setRead(document.hidden ? "hidden" : "checking");
+    }
+    document.addEventListener("visibilitychange", visibility);
+    return () => document.removeEventListener("visibilitychange", visibility);
+  }, []);
+  // Cancel old reads on backgrounding. A resume during a write waits for its result.
+  useEffect(() => {
+    if (busy || (read !== "loading" && read !== "checking")) return;
+    let active = true;
+    repo.load(book).then(
+      (next) => {
         if (!active) return;
-        setBook(b);
-        const latest = b.records[b.records.length - 1];
-        setSelected(latest?.workplace ?? "");
-        setDay(today());
-        dirty.current = false;
+        if (!book) {
+          setStale(false);
+          setSelected(next.records[next.records.length - 1]?.workplace ?? "");
+          setDay(today());
+        }
+        if (next !== book) {
+          ask(undefined);
+          if (book && dirty.current) {
+            setStale(true);
+            setError(
+              "저장 내용이 바뀌었어요. 입력한 내용을 확인한 뒤 다시 불러와 주세요.",
+            );
+          } else {
+            setPanel(undefined);
+            setEdit(undefined);
+            setBook(next);
+            setError("");
+            if (!next.sites.length) setTab("home");
+          }
+        }
+        setRead("active");
       },
       (e) => {
-        if (active) setError(message(e));
+        if (!active) return;
+        ask(undefined);
+        if (e instanceof IdentityError) {
+          setBook(undefined);
+          setPanel(undefined);
+          setTab("home");
+          dirty.current = false;
+        }
+        setRead("blocked");
+        setError(message(e));
       },
     );
     return () => {
       active = false;
     };
-  }, [repo, reload]);
-  // Keep drafts mounted, but recheck the storage owner before showing pay on resume.
-  useEffect(() => {
-    let generation = 0;
-    function refresh() {
-      const check = ++generation;
-      setMasked(true);
-      if (document.hidden) return;
-      repo.load().then(
-        () => {
-          if (check === generation) setMasked(false);
-        },
-        (e) => {
-          if (check !== generation) return;
-          setBook(undefined);
-          setPanel(undefined);
-          setTab("home");
-          ask(undefined);
-          setError(message(e));
-          setMasked(false);
-        },
-      );
-    }
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      generation++;
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [repo]);
+  }, [repo, book, read, busy]);
   const site = book?.sites.find((s) => s.id === selected) ?? book?.sites[0];
   const month = day.slice(0, 7);
   const report = useMemo(
@@ -135,42 +153,63 @@ export default function App({ repo }: { repo: Repository }) {
     document.documentElement.scrollTop = 0;
   }
   function dismiss() {
+    if (stale) return reload();
     setPanel(undefined);
     setEdit(undefined);
     setError("");
     dirty.current = false;
+  }
+  function close() {
+    return closeMiniapp().catch(() =>
+      setError("화면 위의 닫기 버튼으로 종료해 주세요."),
+    );
   }
   function back() {
     if (decision) {
       ask(undefined);
       return;
     }
-    if (lock.current) return;
-    if (panel) {
+    if (lock.current || read === "hidden" || read === "checking") return;
+    if (read === "blocked") {
+      void close();
+      return;
+    }
+    if (panel || (!site && dirty.current)) {
       if (dirty.current)
         ask({
           question: "저장하지 않은 변경 사항을 버릴까요?",
           label: "버리기",
-          action: dismiss,
+          action: panel ? dismiss : close,
         });
       else dismiss();
     } else if (tab !== "home") go("home");
-    else
-      closeMiniapp().catch(() =>
-        setError("화면 위의 닫기 버튼으로 종료해 주세요."),
-      );
+    else void close();
   }
   usePlatform(back, !!panel || tab !== "home");
   useEffect(() => {
     const main = page.current;
     main?.focus({ preventScroll: true });
-    const scroller = main?.classList.contains("with-banner")
+    const scroller = main?.classList.contains("dashboard")
       ? main
       : document.documentElement;
     scroller.scrollTop = panel ? 0 : scroll.current;
   }, [panel, tab]);
+  useEffect(() => {
+    if (read === "active" && resumeScroll.current !== undefined) {
+      const main = page.current;
+      const target = main?.classList.contains("dashboard")
+        ? main
+        : document.documentElement;
+      if (!error) target.scrollTop = resumeScroll.current;
+      resumeScroll.current = undefined;
+    }
+  }, [read, error]);
+  useEffect(() => {
+    if (error)
+      page.current?.querySelector<HTMLElement>('[role="alert"]')?.focus();
+  }, [error]);
   const save: Save = async (change, date, last, workplace) => {
-    if (!book || lock.current) return;
+    if (!book || lock.current || masked || stale) return;
     lock.current = true;
     setBusy(true);
     try {
@@ -187,6 +226,8 @@ export default function App({ repo }: { repo: Repository }) {
       dismiss();
     } catch (e) {
       if (e instanceof IdentityError) {
+        dirty.current = false;
+        setRead("blocked");
         setBook(undefined);
         setPanel(undefined);
         setTab("home");
@@ -210,40 +251,42 @@ export default function App({ repo }: { repo: Repository }) {
     <Confirm.Provider value={ask}>
       <main
         ref={page}
-        className={
-          editing ? "editing" : banner ? "dashboard with-banner" : "dashboard"
-        }
+        className={editing ? "editing" : "dashboard"}
         tabIndex={-1}
       >
         {error && (
-          <div className="alert" role="alert">
+          <div className="alert" role="alert" tabIndex={-1}>
             {error}
             <button
               className="text"
               disabled={busy}
               onClick={() => {
-                const run = () => setReload((r) => r + 1);
+                if (read === "blocked") {
+                  setError("");
+                  setRead("checking");
+                  return;
+                }
                 if (dirty.current && book)
                   ask({
                     question: "수정한 내용을 버리고 다시 불러올까요?",
                     label: "다시 불러오기",
-                    action: run,
+                    action: reload,
                   });
-                else run();
+                else reload();
               }}
             >
               다시 불러오기
             </button>
           </div>
         )}
-        {((!book && !error) || masked) && (
+        {masked && read !== "blocked" && (
           <p role="status" className="empty">
             기록을 불러오고 있어요.
           </p>
         )}
         {book && (
           <fieldset
-            disabled={busy || masked}
+            disabled={busy || masked || stale}
             hidden={masked}
             onChange={() => {
               if (editing) dirty.current = true;

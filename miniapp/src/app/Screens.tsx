@@ -103,7 +103,10 @@ function Payments({ report }: { report: Report }) {
 function Rows({ rows, view }: { rows: Report["entries"]; view: View }) {
   const { site, open, save } = view;
   return rows.map(({ record: r, pay, gross, difference }) => (
-    <article key={r.id}>
+    <article
+      key={r.id}
+      aria-label={r.start.slice(0, 10) + " " + times(r) + " " + site.name}
+    >
       <div className="row">
         <div className="stamp">
           <b>{Number(r.start.slice(8, 10))}</b>
@@ -140,7 +143,11 @@ function Rows({ rows, view }: { rows: Report["entries"]; view: View }) {
           {won(r.receipt.amount)} · 예상 대비 {won(difference)}
         </p>
       )}
-      <div className="actions">
+      <div
+        className="actions"
+        role="group"
+        aria-label={r.start.slice(0, 10) + " " + times(r) + " 근무 관리"}
+      >
         <button onClick={() => open("entry", r.id)}>수정</button>
         {r.status === "completed" && (
           <button onClick={() => open("receipt", r.id)}>

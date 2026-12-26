@@ -657,12 +657,11 @@ main footer {
     padding: 10px 7px;
   }
 }
-.dashboard fieldset::after {
-  content: "";
-  position: fixed;
-  inset: auto 0 0;
-  height: calc(122px + var(--safe));
-  background: linear-gradient(transparent, var(--canvas) 42%);
-  pointer-events: none;
-  z-index: 2;
+/* Keep the scroll viewport entirely above the floating navigation, even mid-scroll. */
+main.dashboard {
+  min-height: 0;
+  height: calc(100vh - 94px - var(--safe));
+  height: calc(100dvh - 94px - var(--safe));
+  overflow-y: auto;
+  padding-bottom: 12px;
 }
