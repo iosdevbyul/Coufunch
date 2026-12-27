@@ -1,5 +1,5 @@
 import { Amount, price } from "../domain/shift";
-import { monthly } from "../data/records";
+import { type monthly, monthlyGross } from "../data/records";
 import type { Book, Entry, Pattern } from "../data/schema";
 export type Report = ReturnType<typeof monthly>;
 export const won = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -82,7 +82,7 @@ export function overview(report: Report) {
 export function history(book: Book, id: string, month: string) {
   return Array.from({ length: 6 }, (_, i) => {
     const key = moveMonth(month + "-01", i - 5).slice(0, 7);
-    const summary = monthly(book, id, key).summary;
+    const summary = monthlyGross(book, id, key);
     return { month: key, total: summary.total, days: summary.days };
   });
 }

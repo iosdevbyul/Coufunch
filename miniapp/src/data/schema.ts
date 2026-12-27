@@ -13,6 +13,7 @@ const mode = v.picklist(["minimumHourly", "customHourly", "fixedDaily"]);
 const rule = v.strictObject({
   id,
   name: label,
+  kind: v.optional(v.picklist(["weeklyRest", "special"])),
   period: v.picklist(["daily", "weekly", "monthly"]),
   required: v.pipe(natural, v.minValue(1)),
   amount,
@@ -32,6 +33,7 @@ const site = v.strictObject({
   name: label,
   mode,
   wage: v.optional(amount),
+  dailyTable2026: v.optional(flag),
   nightEnabled: flag,
   overtimeEnabled: flag,
   weekStart: v.pipe(natural, v.minValue(1), v.maxValue(7)),
@@ -48,6 +50,8 @@ const receipt = v.strictObject({
 const record = v.strictObject({
   id,
   workplace: id,
+  dailyTable2026: v.optional(flag),
+  requestedOvertime: v.optional(natural),
   process: v.optional(v.pipe(label, v.maxLength(40))),
   start: v.string(),
   duration: natural,
@@ -119,7 +123,18 @@ export function validate(input: unknown): Book {
         : s.wage === undefined || (s.mode === "customHourly" && s.wage === 0)
     )
       throw new DataError("급여 설정을 확인해 주세요.");
-    for (const rule of s.rules) unique(rule.id);
+    for (const rule of s.rules) {
+      unique(rule.id);
+      if (rule.kind) {
+        if (
+          rule.period !== "weekly" ||
+          rule.required !== (rule.kind === "weeklyRest" ? 5 : 6) ||
+          !rule.stack
+        )
+          throw new DataError("주휴·특근수당 기준을 확인해 주세요.");
+        if (rule.enabled) unique("allowance:" + s.id + ":" + rule.kind);
+      }
+    }
     for (const t of s.patterns ?? []) {
       unique(t.id);
       if (

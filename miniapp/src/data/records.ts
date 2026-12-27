@@ -1,6 +1,8 @@
-import { calculateShift, minimumRate } from "../domain/shift";
+import { calculateShift, minimumRate, Amount, price } from "../domain/shift";
 import { summarize, insuranceDays, awards } from "../domain/month";
-import { insurance, healthScreen, flatNet } from "../domain/insurance";
+import { settle } from "../domain/settlement";
+import { dailyDeadline } from "../domain/paydays";
+import { healthScreen } from "../domain/insurance";
 import {
   DataError,
   checkMonth,
@@ -16,6 +18,8 @@ import type { Change } from "./repository";
 export type Settings = Omit<Site, "id" | "rules" | "patterns">;
 export type Timing = Pick<
   Entry,
+  | "dailyTable2026"
+  | "requestedOvertime"
   | "process"
   | "start"
   | "duration"
@@ -94,6 +98,10 @@ export function saveEntry(workplace: string, t: Timing, id?: string): Change {
     const { start, duration, breaks, scheduled, status, holiday, incentive } =
       t;
     const timing = {
+      ...("dailyTable2026" in t ? { dailyTable2026: t.dailyTable2026 } : {}),
+      ...("requestedOvertime" in t
+        ? { requestedOvertime: t.requestedOvertime }
+        : {}),
       ...("process" in t ? { process: t.process?.trim() || undefined } : {}),
       start,
       duration,
@@ -111,10 +119,10 @@ export function saveEntry(workplace: string, t: Timing, id?: string): Change {
       return;
     }
     b.records.push({
+      ...wageSnapshot(s, start),
       ...timing,
       id: newId(),
       workplace,
-      ...wageSnapshot(s, start),
     });
   };
 }
@@ -123,6 +131,7 @@ export function wageSnapshot(s: Site, start: string) {
   if (rate === null) throw new DataError("해당 연도의 최저시급 정보가 없어요.");
   return {
     mode: s.mode,
+    dailyTable2026: s.dailyTable2026,
     ...(s.mode === "fixedDaily" ? { fixed: s.wage } : { rate }),
     nightEnabled: s.nightEnabled,
     overtimeEnabled: s.overtimeEnabled,
@@ -166,56 +175,149 @@ export function preferences(value?: Book["preferences"]): Change {
   };
 }
 
-export function monthly(b: Book, workplace: string, month: string) {
-  checkMonth(month);
-  const site = find(b.sites, workplace);
-  // A week ending in this month can begin at most six civil days earlier.
-  // Shift pay, insurance days and manual incentives still use the start month.
-  const lower = new Date(Date.parse(month + "-01T00:00Z") - 6 * 86400000)
-    .toISOString()
-    .slice(0, 10);
-  const upper = month + "-31T23:59";
-  const sessions = b.records.filter(
-    (r) => r.workplace === workplace && r.start >= lower && r.start <= upper,
-  );
+function grossSummary(month: string, site: Site, sessions: Entry[]) {
   const manual = sessions.map((r) => ({
     sessionId: r.id,
     day: r.start.slice(0, 10),
     amount: r.incentive ?? 0,
   }));
-  const summary = summarize(month, sessions, [site], manual);
+  return summarize(month, sessions, [site], manual);
+}
+
+// A gross-only chart does not need to replay earlier insurance balances.
+export function monthlyGross(book: Book, workplace: string, month: string) {
+  checkMonth(month);
+  const lower = new Date(Date.parse(month + "-01T00:00Z") - 6 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const sessions = book.records.filter(
+    (r) =>
+      r.workplace === workplace &&
+      r.start >= lower &&
+      r.start.slice(0, 7) <= month,
+  );
+  return grossSummary(month, find(book.sites, workplace), sessions);
+}
+
+function statement(
+  b: Book,
+  site: Site,
+  month: string,
+  byMonth: Map<string, Entry[]>,
+  broughtForward: number,
+) {
+  const workplace = site.id;
+  const first = Date.parse(month + "-01T00:00Z");
+  const lower = new Date(first - 6 * 86400000).toISOString().slice(0, 10);
+  const previous = new Date(first - 86400000).toISOString().slice(0, 7);
+  const past = byMonth.get(previous) ?? [];
+  const sessions = [
+    ...past.filter((r) => r.start >= lower),
+    ...(byMonth.get(month) ?? []),
+  ];
+  const summary = grossSummary(month, site, sessions);
   const profile = b.profiles.find(
     (p) => p.month === month && p.workplace === workplace,
   );
-  const coverage = insurance(
-    summary.total,
-    profile ?? { pension: "unknown", health: "unknown" },
-  );
+  const days = insuranceDays(month, workplace, sessions);
   const screening = healthScreen(
-    insuranceDays(month, workplace, sessions).length,
-    profile?.previous,
-    profile?.first,
+    days.length,
+    profile?.previous ??
+      (past.some((r) => r.status === "completed") || undefined),
+    profile?.first ?? (days[0] === month + "-01" || undefined),
   );
-  const entries = sessions
+  const allowances = awards(site, sessions)
+    .filter((a) => a.earned.startsWith(month + "-"))
+    .map((a) => ({
+      ...a,
+      due:
+        a.rule.kind === "weeklyRest"
+          ? dailyDeadline(a.qualifyingDay + "T00:00")
+          : a.due,
+    }));
+  const rows = sessions
     .filter((r) => r.start.startsWith(month + "-"))
-    .sort((a, b) => b.start.localeCompare(a.start))
     .map((record) => {
       const pay = calculateShift(record);
-      const gross = pay.total + (record.incentive ?? 0);
-      const actual = record.receipt;
-      const difference = actual
-        ? actual.amount - (actual.basis === "net" ? flatNet(gross) : gross)
-        : null;
-      return { record, pay, gross, difference };
+      return { record, pay, gross: pay.total + (record.incentive ?? 0) };
     });
+  // Keep legacy fractional won until the monthly boundary. Attribute the
+  // whole-won remainder to the shift where it becomes payable.
+  let running = new Amount();
+  const lines: { day: string; id?: string; gross: number }[] = [];
+  for (const row of rows) {
+    if (row.record.status !== "completed") continue;
+    const before = running.won();
+    running = running.plus(price(row.record).total);
+    lines.push({
+      day: row.record.start.slice(0, 10),
+      id: row.record.id,
+      gross: running.won() - before + (row.record.incentive ?? 0),
+    });
+  }
+  for (const award of allowances)
+    lines.push({ day: award.earned, gross: award.rule.amount });
+  lines.sort((a, b) => a.day.localeCompare(b.day));
+  const { coverage, payments, knownBalance } = settle(
+    lines,
+    days,
+    screening,
+    profile,
+    broughtForward,
+  );
+  const entries = rows.reverse().map((row) => {
+    const { record, gross } = row;
+    const actual = record.receipt;
+    const net = payments.get(record.id) ?? null;
+    const expected = actual?.basis === "net" ? net : gross;
+    const difference =
+      actual && !actual.included && expected !== null
+        ? actual.amount - expected
+        : null;
+    return { ...row, net, difference, deadline: dailyDeadline(record.start) };
+  });
   return {
     summary,
     profile,
     coverage,
     screening,
     entries,
-    allowances: awards(site, sessions).filter((a) =>
-      a.earned.startsWith(month + "-"),
-    ),
+    allowances,
+    knownBalance,
   };
+}
+
+export function monthly(b: Book, workplace: string, month: string) {
+  checkMonth(month);
+  const site = find(b.sites, workplace);
+  const records = b.records
+    .filter((r) => r.workplace === workplace && r.start.slice(0, 7) <= month)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const byMonth = new Map<string, Entry[]>();
+  for (const record of records) {
+    const key = record.start.slice(0, 7);
+    const group = byMonth.get(key) ?? [];
+    group.push(record);
+    byMonth.set(key, group);
+  }
+  // Replay derived balances in order. A week-end award can also land in an
+  // otherwise empty month, so include the month after each recorded month.
+  const months = new Set<string>();
+  for (const key of byMonth.keys()) {
+    if (key === month) continue;
+    months.add(key);
+    const next = new Date(Date.parse(key + "-01T00:00Z") + 31 * 86400000)
+      .toISOString()
+      .slice(0, 7);
+    if (next < month) months.add(next);
+  }
+  let balance = 0;
+  let incomplete = false;
+  for (const key of [...months].sort()) {
+    const prior = statement(b, site, key, byMonth, balance);
+    if (prior.coverage.remaining === null && prior.summary.days >= 8)
+      incomplete = true;
+    balance = prior.knownBalance;
+  }
+  return { ...statement(b, site, month, byMonth, balance), incomplete };
 }

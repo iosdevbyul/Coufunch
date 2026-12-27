@@ -12,6 +12,7 @@ export interface Session extends Shift {
   status: "applied" | "confirmed" | "completed";
 }
 export interface Rule {
+  kind?: "weeklyRest" | "special";
   id: string;
   period: "daily" | "weekly" | "monthly";
   required: number;
@@ -60,8 +61,9 @@ function attendance(site: Workplace, sessions: Session[]) {
 
 export function awards(site: Workplace, sessions: Session[]) {
   const dates = attendance(site, sessions);
-  const first = site.weekStart ?? 1;
-  if (integer(first) < 1 || first > 7) throw new RangeError("invalidWeekStart");
+  const weekStart = site.weekStart ?? 1;
+  if (integer(weekStart) < 1 || weekStart > 7)
+    throw new RangeError("invalidWeekStart");
   type Award = {
     rule: Rule;
     start: string;
@@ -78,6 +80,7 @@ export function awards(site: Workplace, sessions: Session[]) {
       integer(rule.amount) < 0
     )
       continue;
+    const first = rule.kind ? 1 : weekStart;
     const groups = new Map<number, number[]>();
     for (const d of dates) {
       const key =
@@ -93,11 +96,14 @@ export function awards(site: Workplace, sessions: Session[]) {
     for (const [day, group] of groups) {
       if (group.length < rule.required) continue;
       const weekly = rule.period === "weekly";
+      const qualifyingDay = date(
+        group.sort((a, b) => a - b)[rule.required - 1],
+      );
       const award = {
         rule,
         start: date(day),
-        qualifyingDay: date(group.sort((a, b) => a - b)[rule.required - 1]),
-        earned: date(day + (weekly ? 6 : 0)),
+        qualifyingDay,
+        earned: rule.kind ? qualifyingDay : date(day + (weekly ? 6 : 0)),
         due:
           weekly && rule.required === 6
             ? date(day + 7 + ((3 - first + 7) % 7)) + "T10:00"

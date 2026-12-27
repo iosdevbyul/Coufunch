@@ -13,13 +13,16 @@ function rounded(base: number, numerator: number, denominator: number) {
     Number((product + BigInt(denominator / 2)) / BigInt(denominator)),
   );
 }
+export function employmentContribution(gross: number) {
+  return rounded(gross, 9, 1000);
+}
 export function flatNet(gross: number) {
   return Math.max(0, gross - rounded(gross, 9717383, 100000000));
 }
 export function earlyComparison(gross: number, day: number) {
   return Number.isInteger(day) && day >= 1 && day <= 7
     ? {
-        employmentOnly: Math.max(0, gross - rounded(gross, 9, 1000)),
+        employmentOnly: Math.max(0, gross - employmentContribution(gross)),
         allInsurance: flatNet(gross),
       }
     : null;
@@ -47,7 +50,7 @@ export function insurance(gross: number, p: Profile) {
   const pension = component(p.pension, p.pensionBase, 4750);
   const health = component(p.health, p.healthBase, 3595);
   const care = health === null ? null : rounded(health, 1314, 10000);
-  const employment = rounded(p.employmentBase ?? gross, 9, 1000);
+  const employment = employmentContribution(p.employmentBase ?? gross);
   const deductions =
     pension === null || health === null || care === null
       ? null

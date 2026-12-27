@@ -96,7 +96,7 @@ it("keeps receipts unique, compares matching bases, and removes attached data", 
   b = await repo.save(b, payment(key, { amount: 200000, basis: "gross" }));
   expect(monthly(b, id, "2026-12").entries[0].difference).toBe(-10000);
   b = await repo.save(b, payment(key, { amount: 190000, basis: "net" }));
-  expect(monthly(b, id, "2026-12").entries[0].difference).toBe(407);
+  expect(monthly(b, id, "2026-12").entries[0].difference).toBe(-18110); // 210000 less 0.9% employment only
   await expect(
     repo.save(b, saveEntry(id, { ...timing, status: "applied" }, key)),
   ).rejects.toThrow("입금");
@@ -140,7 +140,9 @@ it("applies weekly awards across months and keeps profiles scoped", async () => 
   expect(december.entries[0].record.start).toBe(
     timing.start.replace("22:", "09:"),
   );
-  expect(december.coverage.net).toBeNull();
+  expect(december.coverage.net).toBe(
+    december.summary.total - december.coverage.employment,
+  );
   b = await repo.save(b, deleteRule(id, key));
   b = await repo.save(b, setProfile(id, "2027-01"));
   expect(monthly(b, id, "2027-01").coverage.net).toBeNull();

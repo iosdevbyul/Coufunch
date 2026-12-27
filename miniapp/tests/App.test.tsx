@@ -74,6 +74,9 @@ vi.mock("@toss/tds-mobile", async (importOriginal) => {
   };
 });
 beforeEach(() => {
+  vi.spyOn(Date, "now").mockReturnValue(
+    Date.parse("2026-04-17T09:00:00+09:00"),
+  );
   vi.stubGlobal("__appsInTossConstants", {
     safeAreaInsets: { top: 0, bottom: 0, left: 0, right: 0 },
   });
@@ -647,4 +650,49 @@ test("달력에 상단 안전 영역을 적용하고 회전 시 네 방향 값�
     "47px",
     "47px",
   ]);
+});
+
+test("공통 일급표를 선택하고 공휴일을 변경한 뒤 저장한 근무와 수입을 다시 연다", async () => {
+  const store = await configured();
+  const app = mount(store);
+  await click("근무 추가");
+  fill("공정", "출고");
+  fill("출근", "08:00");
+  fill("퇴근", "17:00");
+  await click("＋ 휴게 추가");
+  fill("휴게 시작 · 1번째", "12:00");
+  fill("휴게 종료 · 1번째", "13:00");
+  fireEvent.click(screen.getByLabelText("2026년 출고·허브 일급표 적용"));
+  expect(screen.getByText("세전 예상 83,120원")).toBeTruthy();
+  fill("근무일", "2026-05-01");
+  expect(screen.getByText("세전 예상 124,680원")).toBeTruthy();
+  fill("근무일", "2026-04-17");
+  await click("저장하기");
+  await screen.findByText("82,372원");
+  app.unmount();
+  mount(store);
+  await screen.findByText("세전 예상 83,120원");
+  expect(screen.getByText(/2026-04-20 22시까지/)).toBeTruthy();
+  await click("수정");
+  fill("공정", "허브");
+  await click("저장하기");
+  await screen.findByText("세전 예상 85,040원");
+  await click("수입 분석");
+  await screen.findByText("84,275원");
+});
+test("주휴수당 전용 규칙을 저장하고 설정에 복원한다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("설정");
+  await click("수당 추가");
+  fill("수당 종류", "weeklyRest");
+  fill("수당 (원)", "75000");
+  await click("저장하기");
+  await screen.findByText("주휴수당");
+  expect((await repository(store).load()).sites[0].rules[0]).toMatchObject({
+    kind: "weeklyRest",
+    required: 5,
+    period: "weekly",
+    amount: 75000,
+  });
 });
