@@ -1,7 +1,9 @@
+import { useContext } from "react";
+import { Confirm } from "./dialog";
 import { ServiceInfo } from "./ServiceInfo";
 import { Button } from "@toss/tds-mobile";
-import type { Book, Site } from "../data/schema";
-import { deleteEntry } from "../data/records";
+import type { Book, Site, Entry } from "../data/schema";
+import { changeStatus, deleteEntry, payment } from "../data/records";
 import { Icon, Wallet } from "./Artwork";
 import { DeleteButton, type Save } from "./Editors";
 import {
@@ -101,7 +103,53 @@ function Payments({ report }: { report: Report }) {
     </>
   );
 }
-function Rows({ rows, view }: { rows: Report["entries"]; view: View }) {
+const statuses = ["applied", "confirmed", "completed"] as const;
+function StatusOptions({ record, save }: { record: Entry; save: Save }) {
+  const ask = useContext(Confirm);
+  function choose(next: Entry["status"]) {
+    if (record.status === next) return;
+    const change = changeStatus(record.id, next);
+    if (!record.receipt) return save(change);
+    ask({
+      question: `기록한 지급액 ${won(record.receipt.amount)}을 삭제하고 ${status[next]} 상태로 바꿀까요? 삭제한 지급액은 복구할 수 없어요.`,
+      label: "지급액 삭제 후 변경",
+      action: () =>
+        save((book) => {
+          payment(record.id)(book);
+          change(book);
+        }),
+    });
+  }
+  return (
+    <div
+      className="status-options"
+      role="group"
+      aria-label={
+        record.start.slice(0, 10) + " " + times(record) + " 근무 상태"
+      }
+    >
+      {statuses.map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={record.status === key}
+          onClick={() => choose(key)}
+        >
+          {status[key]}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Rows({
+  rows,
+  view,
+  inlineStatus = false,
+}: {
+  rows: Report["entries"];
+  view: View;
+  inlineStatus?: boolean;
+}) {
   const { site, open, save } = view;
   return rows.map(({ record: r, pay, gross, difference }) => (
     <article
@@ -115,12 +163,16 @@ function Rows({ rows, view }: { rows: Report["entries"]; view: View }) {
         </div>
         <div className="grow">
           <h3>{times(r)}</h3>
+          {r.process && <p className="process">공정 · {r.process}</p>}
           <p>
             {site.name} · {hours(pay.worked)}
           </p>
         </div>
-        <span className={"badge " + r.status}>{status[r.status]}</span>
+        {!inlineStatus && (
+          <span className={"badge " + r.status}>{status[r.status]}</span>
+        )}
       </div>
+      {inlineStatus && <StatusOptions record={r} save={save} />}
       <div className="row">
         <b>세전 예상 {won(gross)}</b>
       </div>
@@ -248,15 +300,15 @@ export function Calendar(v: View) {
           ))}
           {days.map((date, index) => {
             const items = byDate.get(date) ?? [];
-            const done = items.filter(
-              (e) => e.record.status === "completed",
-            ).length;
-            const label =
-              date +
-              " 근무 " +
-              items.length +
-              "건" +
-              (items.length ? " · 완료 " + done + "건" : "");
+            const counts = { completed: 0, confirmed: 0, applied: 0 };
+            for (const item of items) counts[item.record.status]++;
+            const marks = (
+              ["completed", "confirmed", "applied"] as const
+            ).filter((key) => counts[key] > 0);
+            const label = [
+              date + " 근무 " + items.length + "건",
+              ...marks.map((key) => status[key] + " " + counts[key] + "건"),
+            ].join(" · ");
             return (
               <button
                 key={date}
@@ -271,8 +323,9 @@ export function Calendar(v: View) {
               >
                 {index + 1}
                 <span className="dots">
-                  {done > 0 && <i />}
-                  {items.length > done && <i className="pending" />}
+                  {marks.map((key) => (
+                    <i key={key} className={key} />
+                  ))}
                 </span>
               </button>
             );
@@ -281,8 +334,10 @@ export function Calendar(v: View) {
         <div className="legend">
           <i />
           완료
-          <i className="pending" />
-          확정·지원
+          <i className="confirmed" />
+          확정
+          <i className="applied" />
+          지원
         </div>
       </section>
       <section className="card">
@@ -297,7 +352,7 @@ export function Calendar(v: View) {
         <Add open={v.open} />
       </section>
       {rows.length ? (
-        <Rows view={v} rows={rows} />
+        <Rows view={v} rows={rows} inlineStatus />
       ) : (
         <p className="empty">이 날은 근무 기록이 없어요.</p>
       )}

@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import { repository } from "../src/data/repository";
 import {
+  changeStatus,
   deleteEntry,
   saveEntry,
   saveSite,
@@ -322,4 +323,67 @@ it("retains all six prior days for a January 1 week end without leaking monthly 
   expect(report.allowances.map((a) => a.start)).toEqual(["2026-12-26"]);
   expect(report.entries).toHaveLength(2);
   expect(report.summary.total).toBe(report.entries[1].gross + 60000);
+});
+
+it("round-trips optional process labels on legacy entries without repricing or changing break offsets", async () => {
+  const { repo, book, store, id } = await setup();
+  let b = await repo.save(book, saveEntry(id, timing));
+  const original = b.records[0];
+  expect(original).not.toHaveProperty("process");
+  b = await repo.save(b, saveSite({ ...settings, wage: 25000 }, id));
+  for (const process of ["입고", "허브", "상품 검수", undefined]) {
+    b = await repo.save(b, saveEntry(id, { ...timing, process }, original.id));
+    const saved = await repository(store).load();
+    expect(saved.records[0].process).toBe(process);
+    expect(saved.records[0]).toMatchObject(original);
+    expect(monthly(saved, id, "2026-12").summary.total).toBe(210000);
+  }
+  expect(JSON.parse(store.raw!).records[0]).not.toHaveProperty("process");
+});
+it("moves a single shift between forecasts and earned totals without duplicating pay or attendance", async () => {
+  const { repo, book, store, id } = await setup();
+  let b = await repo.save(
+    book,
+    saveRule(id, {
+      period: "daily",
+      required: 1,
+      amount: 3000,
+      stack: true,
+      enabled: true,
+      name: "출근",
+    }),
+  );
+  b = await repo.save(
+    b,
+    saveEntry(id, {
+      ...timing,
+      process: "입고",
+      incentive: 1000,
+      status: "applied",
+    }),
+  );
+  const key = b.records[0].id;
+  for (const next of [
+    "confirmed",
+    "completed",
+    "completed",
+    "confirmed",
+    "applied",
+    "completed",
+  ] as const) {
+    b = await repo.save(b, changeStatus(key, next));
+    const saved = await repository(store).load();
+    expect(saved.records).toHaveLength(1);
+    expect(saved.records[0]).toMatchObject({
+      id: key,
+      process: "입고",
+      status: next,
+      rate: 12000,
+    });
+    const { summary } = monthly(saved, id, "2026-12");
+    expect(summary.total).toBe(next === "completed" ? 214000 : 0);
+    expect(summary.days).toBe(next === "completed" ? 1 : 0);
+    expect(summary.forecast[next]).toBe(210000);
+    expect(summary.forecast.possible).toBe(210000);
+  }
 });

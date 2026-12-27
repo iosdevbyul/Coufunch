@@ -5,16 +5,18 @@
   --paper: #fff;
   --canvas: #f2f5fa;
   --line: #e8edf4;
+  --top: max(env(safe-area-inset-top, 0px), var(--inset-top, 0px));
   --safe: max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px));
   --left: max(env(safe-area-inset-left, 0px), var(--inset-left, 0px));
   --right: max(env(safe-area-inset-right, 0px), var(--inset-right, 0px));
 }
 html {
   background: var(--canvas);
-  scroll-padding-block: 20px 110px;
+  scroll-padding-block: calc(20px + var(--top)) 110px;
 }
 body {
   margin: 0;
+  padding-top: var(--top);
 }
 main,
 main * {
@@ -25,7 +27,7 @@ main {
   color: var(--ink);
   background: var(--canvas);
   max-width: 560px;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--top));
   margin: auto;
   font:
     1rem/1.48 system-ui,
@@ -353,6 +355,25 @@ article p {
   color: #215da8;
   background: #edf4ff;
 }
+.status-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--canvas);
+  border-radius: 14px;
+  padding: 4px;
+  margin: 12px 0;
+}
+main .status-options button:not([class]) {
+  border-radius: 10px;
+  color: var(--sub);
+  font-size: 0.93rem;
+}
+main .status-options button[aria-pressed="true"]:not([class]) {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 4px #26394e24;
+  font-weight: 750;
+}
 .actions {
   margin-top: 10px;
   flex-wrap: wrap;
@@ -463,15 +484,15 @@ main .grid button[aria-pressed="true"]:not([class]) {
   border-radius: 50%;
   background: #1562d5;
 }
-.dots i.pending,
-.legend i.pending {
+.dots i.confirmed,
+.legend i.confirmed {
   background: transparent;
   border: 1.6px solid #516783;
 }
 [aria-pressed="true"] .dots i {
   background: white;
 }
-[aria-pressed="true"] .dots i.pending {
+[aria-pressed="true"] .dots i.confirmed {
   background: transparent;
   border-color: white;
 }
@@ -481,7 +502,16 @@ main .grid button[aria-pressed="true"]:not([class]) {
   font-size: 0.85rem;
   margin-top: 16px;
 }
-.legend i.pending {
+.dots i.applied,
+.legend i.applied {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.86);
+  background: #9b6208;
+}
+[aria-pressed="true"] .dots i.applied {
+  background: white;
+}
+.legend i + i {
   margin-left: 10px;
 }
 .card .note {
@@ -568,12 +598,28 @@ main .bars button:not([class]) {
   border-radius: 14px;
   color: var(--ink);
   background: #f4f6fa;
-  font: 500 1rem system-ui;
+  font: 500 max(16px, 1rem) system-ui;
   width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-height: 50px;
   padding: 10px 13px;
   margin-top: 7px;
   scroll-margin: 20px;
+}
+.sheet select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--sub) 50%),
+    linear-gradient(135deg, var(--sub) 50%, transparent 50%);
+  background-position:
+    right 20px center,
+    right 14px center;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+  padding-inline-end: 36px;
+  text-overflow: ellipsis;
 }
 .sheet input::placeholder {
   color: #65738a;
@@ -601,10 +647,46 @@ main .bars button:not([class]) {
   font-size: 0.86rem;
   margin: 16px 0;
 }
+/* WebKit gives native date and time controls an intrinsic minimum width. */
+.sheet input:is([type="time"], [type="date"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+  scroll-margin-block: 24px;
+}
+.sheet input::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.4em;
+  margin: 0;
+}
+.sheet input::-webkit-datetime-edit {
+  min-width: 0;
+  padding: 0;
+}
 .pair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 12px;
+}
+.times .next-day {
+  font-size: 0.8rem;
+  margin-left: 6px;
+  color: var(--blue);
+}
+.times .time-total,
+.times .time-error {
+  margin-top: 12px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--blue);
+}
+.times .time-error {
+  color: #a21c31;
+}
+main p.process {
+  color: var(--blue);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .rest,
 .preview {
@@ -666,14 +748,17 @@ main .bars button:not([class]) {
   }
   .sheet input,
   .sheet select {
-    padding: 10px 7px;
+    padding-inline-start: 7px;
+  }
+  .sheet input:not([type="checkbox"]) {
+    padding-inline-end: 7px;
   }
 }
 /* Keep the scroll viewport entirely above the floating navigation, even mid-scroll. */
 main.dashboard {
   min-height: 0;
-  height: calc(100vh - 94px - var(--safe));
-  height: calc(100dvh - 94px - var(--safe));
+  height: calc(100vh - var(--top) - 94px - var(--safe));
+  height: calc(100dvh - var(--top) - 94px - var(--safe));
   overflow-y: auto;
   padding-bottom: 12px;
 }
