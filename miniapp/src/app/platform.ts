@@ -13,10 +13,10 @@ export function usePlatform(back: () => void, canGoBack: boolean) {
   }, [back]);
   useEffect(() => {
     const update = (insets: ReturnType<typeof SafeArea.get>) => {
-      for (const side of ["bottom", "left", "right"] as const)
+      for (const side of ["top", "bottom", "left", "right"] as const)
         document.documentElement.style.setProperty(
           "--inset-" + side,
-          Math.max(0, insets[side]) + "px",
+          Math.max(0, insets[side] ?? 0) + "px",
         );
     };
     const release: Array<() => void> = [];

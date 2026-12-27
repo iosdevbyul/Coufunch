@@ -350,6 +350,8 @@ export function PatternForm({
   );
 }
 
+const processes = ["출고", "입고", "허브"];
+
 export function EntryForm({
   book,
   site,
@@ -358,6 +360,14 @@ export function EntryForm({
   save,
 }: Fields & { book: Book; site: Site; entry?: Entry; day: string }) {
   const [id, choose] = useState(site.id);
+  const [process, setProcess] = useState(
+    entry?.process && !processes.includes(entry.process)
+      ? "custom"
+      : (entry?.process ?? ""),
+  );
+  const [custom, setCustom] = useState(
+    process === "custom" ? (entry?.process ?? "") : "",
+  );
   const workplace = book.sites.find((s) => s.id === id)!;
   const records = book.records.filter((r) => r.workplace === id);
   const recent = records[records.length - 1];
@@ -408,7 +418,14 @@ export function EntryForm({
         save(
           (b) => {
             const { timing } = read();
-            saveEntry(id, timing, entry?.id)(b);
+            const name = process === "custom" ? custom.trim() : process;
+            if (process === "custom" && !name)
+              throw new DataError("공정 이름을 입력해 주세요.");
+            saveEntry(
+              id,
+              { ...timing, process: name || undefined },
+              entry?.id,
+            )(b);
             const receipt = optional(f, "paid");
             if (receipt !== undefined)
               payment(entry?.id ?? b.records[b.records.length - 1].id, {
@@ -430,6 +447,8 @@ export function EntryForm({
           onChange={(e) => {
             const next = e.target.value;
             choose(next);
+            setProcess("");
+            setCustom("");
             const rows = book.records.filter((r) => r.workplace === next);
             const last = rows[rows.length - 1];
             const pattern = book.sites.find((s) => s.id === next)
@@ -445,6 +464,34 @@ export function EntryForm({
           ))}
         </select>
       </label>
+      <label>
+        공정
+        <select
+          name="process"
+          value={process}
+          onChange={(e) => setProcess(e.target.value)}
+        >
+          <option value="">선택 안 함</option>
+          {processes.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+          <option value="custom">직접 입력</option>
+        </select>
+      </label>
+      {process === "custom" && (
+        <label>
+          공정 이름
+          <input
+            name="customProcess"
+            required
+            maxLength={40}
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+          />
+        </label>
+      )}
       {entry && <p>저장 당시 급여 기준을 유지해요.</p>}
       <label>
         근무일

@@ -48,6 +48,7 @@ const receipt = v.strictObject({
 const record = v.strictObject({
   id,
   workplace: id,
+  process: v.optional(v.pipe(label, v.maxLength(40))),
   start: v.string(),
   duration: natural,
   scheduled: v.optional(natural),

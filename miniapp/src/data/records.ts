@@ -16,6 +16,7 @@ import type { Change } from "./repository";
 export type Settings = Omit<Site, "id" | "rules" | "patterns">;
 export type Timing = Pick<
   Entry,
+  | "process"
   | "start"
   | "duration"
   | "scheduled"
@@ -93,6 +94,7 @@ export function saveEntry(workplace: string, t: Timing, id?: string): Change {
     const { start, duration, breaks, scheduled, status, holiday, incentive } =
       t;
     const timing = {
+      ...("process" in t ? { process: t.process?.trim() || undefined } : {}),
       start,
       duration,
       breaks,
@@ -126,6 +128,15 @@ export function wageSnapshot(s: Site, start: string) {
     overtimeEnabled: s.overtimeEnabled,
   };
 }
+export function changeStatus(id: string, status: Entry["status"]): Change {
+  return (book) => {
+    const entry = find(book.records, id);
+    if (entry.receipt && status !== "completed")
+      throw new DataError("입금 기록을 먼저 삭제해 주세요.");
+    entry.status = status;
+  };
+}
+
 export function deleteEntry(id: string): Change {
   return (b) => {
     find(b.records, id);

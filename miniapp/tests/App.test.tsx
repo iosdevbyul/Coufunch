@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   waitFor,
+  within,
   screen,
 } from "@testing-library/react";
 import { TDSMobileAITProvider } from "@toss/tds-mobile-ait";
@@ -15,9 +16,16 @@ import { MemoryStore } from "./memory";
 import { repository } from "../src/data/repository";
 
 import { IdentityError } from "../src/data/schema";
-import { saveSite } from "../src/data/records";
+import { today } from "../src/app/presentation";
+import { saveSite, saveEntry, payment } from "../src/data/records";
 const bridge = vi.hoisted(() => ({
   back: () => {},
+  insets: (() => {}) as (value: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+  }) => void,
   close: vi.fn(async () => {}),
   navigation: vi.fn(async () => {}),
 }));
@@ -34,8 +42,13 @@ vi.mock("@apps-in-toss/web-framework", async (importOriginal) => ({
   NavigationBar: { setOptions: bridge.navigation },
   Screen: { close: bridge.close },
   SafeArea: {
-    get: () => ({ bottom: 24, left: 0, right: 0 }),
-    subscribe: () => () => {},
+    get: () => ({ top: 47, bottom: 24, left: 0, right: 0 }),
+    subscribe: ({ onEvent }: { onEvent: typeof bridge.insets }) => {
+      bridge.insets = onEvent;
+      return () => {
+        bridge.insets = () => {};
+      };
+    },
   },
 }));
 // TDS focus guards require a browser. Chrome exercises the real dialog separately.
@@ -461,4 +474,177 @@ test("저장소를 열 수 없어도 고객 지원 안내를 확인할 수 있�
     screen.getByText("coufunch.support@gmail.com").closest("details")?.open,
   ).toBe(true);
   expect(broken.raw).toBe("{");
+});
+
+test("휴게 시각을 검증하고 공정과 휴게를 수정한 뒤 달력에 복원한다", async () => {
+  const store = await configured();
+  const app = mount(store);
+  await click("근무 추가");
+  fill("공정", "custom");
+  fill("공정 이름", "  상품 검수  ");
+  fill("출근", "08:00");
+  fill("퇴근", "17:00");
+  await click("＋ 휴게 추가");
+  fill("휴게 시작 · 1번째", "12:00");
+  fill("휴게 종료 · 1번째", "13:00");
+  expect(screen.getByText("총 휴게 1시간 · 실근무 8시간")).toBeTruthy();
+  await click("＋ 휴게 추가");
+  fill("휴게 시작 · 2번째", "12:45");
+  fill("휴게 종료 · 2번째", "13:15");
+  await click("저장하기");
+  expect((await screen.findByRole("alert")).textContent).toContain("겹쳐");
+  expect((await repository(store).load()).records).toHaveLength(0);
+  await click("휴게 2 삭제");
+  await click("저장하기");
+  await screen.findByText("공정 · 상품 검수");
+  app.unmount();
+  mount(store);
+  await click("근무 달력");
+  expect(screen.getByText("공정 · 상품 검수")).toBeTruthy();
+  await click("수정");
+  expect(screen.getByDisplayValue("상품 검수")).toBeTruthy();
+  expect(screen.getByDisplayValue("12:00")).toBeTruthy();
+  fill("공정", "허브");
+  fill("휴게 종료 · 1번째", "12:30");
+  await click("저장하기");
+  await screen.findByText("공정 · 허브");
+  expect((await repository(store).load()).records[0]).toMatchObject({
+    process: "허브",
+    breaks: [[240, 270]],
+  });
+});
+
+async function calendarBook(paid = false) {
+  const store = await configured();
+  const repo = repository(store);
+  const book = await repo.load();
+  const id = book.sites[0].id;
+  const date = today();
+  await repo.save(book, (b) => {
+    saveEntry(id, {
+      start: date + "T08:00",
+      duration: 120,
+      status: "completed",
+      breaks: [],
+      holiday: false,
+      process: "출고",
+    })(b);
+    if (paid) payment(b.records[0].id, { amount: 20000, basis: "net" })(b);
+    saveEntry(id, {
+      start: date + "T13:00",
+      duration: 60,
+      status: "applied",
+      breaks: [],
+      holiday: false,
+      process: "입고",
+    })(b);
+  });
+  return store;
+}
+function option(time: string, label: string) {
+  const group = screen.getByRole("group", {
+    name: new RegExp(time + ".*근무 상태"),
+  });
+  return within(group).getByRole("button", { name: label });
+}
+async function change(time: string, label: string) {
+  fireEvent.click(option(time, label));
+  await waitFor(() =>
+    expect(option(time, label).getAttribute("aria-pressed")).toBe("true"),
+  );
+}
+
+test("선택일의 두 근무 상태를 독립적으로 바꾸고 달력과 월별 수입을 다시 계산한다", async () => {
+  const store = await calendarBook();
+  const app = mount(store);
+  await click("근무 달력");
+  const selected = () => document.querySelector(".grid [aria-pressed=true]")!;
+  expect(selected().getAttribute("aria-label")).toContain(
+    "완료 1건 · 지원 1건",
+  );
+  await change("13:00", "확정");
+  expect(selected().getAttribute("aria-label")).toContain(
+    "완료 1건 · 확정 1건",
+  );
+  expect(selected().querySelector(".dots .confirmed")).toBeTruthy();
+  await change("08:00", "지원");
+  expect(selected().querySelector(".dots .completed")).toBeNull();
+  expect(
+    screen.getByText("완료 근무 세전 예상").parentElement?.textContent,
+  ).toContain("0원");
+  await click("수입 분석");
+  expect(
+    screen.getByText("확정 근무 (별도)").parentElement?.textContent,
+  ).toContain("11,000원");
+  expect(
+    screen.getByText("지원 근무 (별도)").parentElement?.textContent,
+  ).toContain("22,000원");
+  await click("근무 달력");
+  await change("13:00", "완료");
+  await change("08:00", "완료");
+  expect(selected().getAttribute("aria-label")).toContain("완료 2건");
+  expect(
+    screen.getByText("완료 근무 세전 예상").parentElement?.textContent,
+  ).toContain("33,000원");
+  await change("08:00", "확정");
+  expect(option("13:00", "완료").getAttribute("aria-pressed")).toBe("true");
+  await click("홈");
+  expect(document.querySelector(".amount")?.textContent).toBe("11,000원");
+  await click("수입 분석");
+  expect(document.querySelector(".amount")?.textContent).toBe("11,000원");
+  app.unmount();
+  mount(store);
+  await click("근무 달력");
+  expect(option("08:00", "확정").getAttribute("aria-pressed")).toBe("true");
+  expect(option("13:00", "완료").getAttribute("aria-pressed")).toBe("true");
+  expect((await repository(store).load()).records).toHaveLength(2);
+});
+
+test("지급액이 있는 근무의 상태 변경은 명시적 확인 후 한 번에 저장한다", async () => {
+  const store = await calendarBook(true);
+  mount(store);
+  await click("근무 달력");
+  const before = store.raw;
+  fireEvent.click(option("08:00", "지원"));
+  await click("닫기");
+  expect(store.raw).toBe(before);
+  fireEvent.click(option("08:00", "확정"));
+  await click("지급액 삭제 후 변경");
+  await waitFor(() =>
+    expect(option("08:00", "확정").getAttribute("aria-pressed")).toBe("true"),
+  );
+  const b = await repository(store).load();
+  expect(b.revision).toBe(JSON.parse(before!).revision + 1);
+  expect(b.records[0].receipt).toBeUndefined();
+  expect(b.records[0].status).toBe("confirmed");
+});
+test("저장 실패 시 달력 상태와 급여를 그대로 유지한다", async () => {
+  const store = await calendarBook();
+  mount(store);
+  await click("근무 달력");
+  const before = store.raw;
+  vi.spyOn(store, "write").mockRejectedValueOnce(Error());
+  fireEvent.click(option("13:00", "완료"));
+  await screen.findByRole("alert");
+  expect(store.raw).toBe(before);
+  expect(option("13:00", "지원").getAttribute("aria-pressed")).toBe("true");
+  expect(
+    screen.getByText("완료 근무 세전 예상").parentElement?.textContent,
+  ).toContain("22,000원");
+});
+test("달력에 상단 안전 영역을 적용하고 회전 시 네 방향 값을 갱신한다", async () => {
+  mount(await configured());
+  await click("근무 달력");
+  const inset = (side: string) =>
+    document.documentElement.style.getPropertyValue("--inset-" + side);
+  expect(inset("top")).toBe("47px");
+  bridge.insets({ top: 59, bottom: 34, left: 0, right: 0 });
+  expect(inset("top")).toBe("59px");
+  bridge.insets({ top: 0, bottom: 21, left: 47, right: 47 });
+  expect(["top", "bottom", "left", "right"].map(inset)).toEqual([
+    "0px",
+    "21px",
+    "47px",
+    "47px",
+  ]);
 });
