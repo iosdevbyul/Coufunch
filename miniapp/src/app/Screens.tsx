@@ -1,3 +1,4 @@
+import { PayBreakdown } from "./PayBreakdown";
 import { useContext } from "react";
 import { Confirm } from "./dialog";
 import { ServiceInfo } from "./ServiceInfo";
@@ -179,16 +180,19 @@ function Rows({
       <details>
         <summary>급여 상세</summary>
         <p>
-          {r.mode === "fixedDaily"
-            ? "일급 " + won(r.fixed!)
-            : "시급 " + won(r.rate!)}
+          {r.mode === "manualDaily"
+            ? "일급 직접 입력"
+            : r.mode === "fixedDaily"
+              ? "고정 일급 " + won(r.fixed!)
+              : "시급 " + won(r.rate!)}
           {r.scheduled ? " · 조퇴 " + hours(r.scheduled - r.duration) : ""}
         </p>
-        <p>
-          기본 {won(pay.base)} · 야간 {won(pay.nightPay)} · 연장{" "}
-          {won(pay.extra)} · 휴일 {won(pay.holidayPay)} · 추가{" "}
-          {won(r.incentive ?? 0)}
-        </p>
+        <PayBreakdown
+          pay={
+            r.mode === "manualDaily" || r.mode === "fixedDaily" ? pay.base : pay
+          }
+          incentive={r.incentive ?? 0}
+        />
       </details>
       {r.receipt && difference !== null && (
         <p>
@@ -348,7 +352,7 @@ export function Calendar(v: View) {
           <b>{rows.length}건</b>
         </div>
         <Line label="완료 근무 세전 예상" value={won(total)} />
-        <p className="note">출근일 기준 · 출근 수당 별도</p>
+        <p className="note">출근일 기준 · 출근수당 별도</p>
         <Add open={v.open} />
       </section>
       {rows.length ? (
@@ -365,6 +369,9 @@ export function Income(v: View) {
   const { summary: s, coverage: c } = r;
   const months = history(book, site.id, day.slice(0, 7));
   const max = Math.max(1, ...months.map((m) => m.total));
+  const completed = r.entries.filter((e) => e.record.status === "completed");
+  const daily = completed.filter((e) => e.record.mode === "manualDaily");
+  const dailyTotal = daily.reduce((total, e) => total + e.pay.base, 0);
   const paid = r.entries.filter((e) => e.record.receipt);
   return (
     <>
@@ -398,12 +405,17 @@ export function Income(v: View) {
       </section>
       <section className="card">
         <h2>급여 구성</h2>
-        <Line label="기본급" value={won(s.base)} />
-        <Line label="야간 가산" value={won(s.nightPay)} />
-        <Line label="연장 가산" value={won(s.extra)} />
-        <Line label="휴일 가산" value={won(s.holidayPay)} />
-        <Line label="추가 인센티브" value={won(s.manualPay)} />
-        <Line label="출근 수당" value={won(s.bonus)} />
+        {daily.length > 0 && <Line label="일급" value={won(dailyTotal)} />}
+        {(!daily.length || daily.length !== completed.length) && (
+          <>
+            <Line label="기본급" value={won(s.base - dailyTotal)} />
+            <Line label="야간수당" value={won(s.nightPay)} />
+            <Line label="연장수당" value={won(s.extra)} />
+            <Line label="휴일수당" value={won(s.holidayPay)} />
+          </>
+        )}
+        <Line label="인센티브" value={won(s.manualPay)} />
+        <Line label="출근수당" value={won(s.bonus)} />
         {r.allowances.map((a) => (
           <div className="detail" key={a.start + a.rule.id}>
             <b>
@@ -477,7 +489,7 @@ export function Income(v: View) {
         ))}
         <p className="note">
           근무별 실수령액은 간편 보험료 추정치와, 세전 지급액은 세전 예상액과
-          비교해요. 출근 수당은 비교 기준에서 제외해요.
+          비교해요. 출근수당은 비교 기준에서 제외해요.
         </p>
       </section>
     </>
@@ -529,7 +541,7 @@ export function Settings({
         {menu("근무 유형 추가", () => open("pattern"))}
       </section>
       <section className="card">
-        <h2>출근 수당과 주휴수당</h2>
+        <h2>출근수당과 주휴수당</h2>
         {s.rules.map((r) =>
           menu(
             r.name,

@@ -701,8 +701,35 @@ main p.process {
 .rest input {
   background: white;
 }
-.preview b {
+.pay-breakdown {
+  margin: 12px 0 0;
+  font-size: 0.94rem;
+  color: var(--sub);
+}
+.pay-breakdown > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.pay-breakdown dd {
+  margin: 0 0 0 auto;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pay-breakdown .gross {
+  border-top: 1px solid #c9dcf5;
+  padding-top: 12px;
+  margin-top: 12px;
+  font-size: 1rem;
+  color: var(--ink);
+  font-weight: 700;
+}
+.pay-breakdown .gross dd {
   font-size: 1.2rem;
+  font-weight: 750;
   color: #1258af;
 }
 .sheet form > button[type="submit"] {

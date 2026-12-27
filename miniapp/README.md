@@ -40,8 +40,8 @@ The bundle script runs the production Vite build into `dist` and the official bu
 
 ## Walkthrough
 
-1. Configure a workplace alias and pay basis. A saved workplace bypasses setup. Templates and attendance rules are optional.
-2. Use Home to add a record from recent times or a template. For an overnight shift select next-day checkout. Pick break start and end times. An 08:00–17:00 shift with a 12:00–13:00 break stores offsets 240 and 300 and shows eight hours worked. For shifts longer than 24 hours use the day selectors. Process is optional per shift and has no pay effect.
+1. Enter a workplace alias. New workplaces default to the minimum wage for the work date with night and overtime enabled. Custom hourly rates and fixed daily pay remain selectable. A saved workplace bypasses setup. Templates and attendance rules are optional.
+2. Use Home to add a record from recent times or a template. For an overnight shift select next-day checkout. Pick break start and end times. An 08:00–17:00 shift with a 12:00–13:00 break stores offsets 240 and 300 and shows eight hours worked. For shifts longer than 24 hours use the day selectors. Process is optional per shift and has no pay effect. Select 일급 직접 입력 to enter a whole-won gross amount. Manual pay uses the record-only manualDaily mode and the existing fixed field. Only the separate incentive is added to that shift amount. Legacy fixedDaily records still prorate for early departures. Older app versions cannot read the new mode.
 3. In Calendar change each shift directly between applied, confirmed and completed. Only completed shifts count toward earned pay. Moving a paid shift back requires explicit confirmation to remove the linked receipt. Cancel to keep both. The clock-in day owns the shift. Weekly allowances belong to the month containing the last day of the week.
 4. Compare six months in Income. Per-shift comparisons exclude automatic awards. Change templates, pay, rules and monthly insurance in Settings. Rate changes preserve saved snapshots. Week starts and award rules also affect historical summaries. Reminder settings only save preferences.
 
