@@ -151,7 +151,7 @@ function Rows({
   inlineStatus?: boolean;
 }) {
   const { site, open, save } = view;
-  return rows.map(({ record: r, pay, gross, difference }) => (
+  return rows.map(({ record: r, pay, gross, difference, net, deadline }) => (
     <article
       key={r.id}
       aria-label={r.start.slice(0, 10) + " " + times(r) + " " + site.name}
@@ -179,9 +179,11 @@ function Rows({
       <details>
         <summary>급여 상세</summary>
         <p>
-          {r.mode === "fixedDaily"
-            ? "일급 " + won(r.fixed!)
-            : "시급 " + won(r.rate!)}
+          {pay.standard
+            ? "2026년 공정별 일급표"
+            : r.mode === "fixedDaily"
+              ? "일급 " + won(r.fixed!)
+              : "시급 " + won(r.rate!)}
           {r.scheduled ? " · 조퇴 " + hours(r.scheduled - r.duration) : ""}
         </p>
         <p>
@@ -189,11 +191,32 @@ function Rows({
           {won(pay.extra)} · 휴일 {won(pay.holidayPay)} · 추가{" "}
           {won(r.incentive ?? 0)}
         </p>
+        {pay.standard && pay.night > 0 && (
+          <p>기본급과 야간수당은 표의 합계와 유급 시간으로 나눈 추정치예요.</p>
+        )}
+        {r.requestedOvertime !== undefined && (
+          <p>요청 연장 {hours(r.requestedOvertime)}</p>
+        )}
+        {r.dailyTable2026 && !pay.standard && (
+          <p>표준 조건과 달라 저장한 급여 기준을 적용했어요.</p>
+        )}
+        <p>
+          일급 지급 예상 ·{" "}
+          {deadline
+            ? deadline.slice(0, 10) + " 22시까지"
+            : "다음 은행 영업일 22시까지"}
+        </p>
+        {r.status === "completed" && (
+          <p>
+            보험료 공제 후 예상 · {net === null ? "보험 정보 필요" : won(net)}{" "}
+            (출근 수당 별도)
+          </p>
+        )}
       </details>
-      {r.receipt && difference !== null && (
+      {r.receipt && (
         <p>
           실제 {r.receipt.basis === "net" ? "실수령액" : "세전 지급액"}{" "}
-          {won(r.receipt.amount)} · 예상 대비 {won(difference)}
+          {won(r.receipt.amount)} · {comparison(difference, r.receipt.included)}
         </p>
       )}
       <div
@@ -215,6 +238,13 @@ function Rows({
       </div>
     </article>
   ));
+}
+function comparison(difference: number | null, included?: boolean) {
+  return difference !== null
+    ? "예상 대비 " + won(difference)
+    : included
+      ? "수당 포함으로 비교 보류"
+      : "보험 정보 필요";
 }
 function Add({ open }: { open: Open }) {
   return (
@@ -256,9 +286,15 @@ export function Home(v: View) {
           </button>
         ) : (
           <>
-            <Line label="예상 보험료" value={won(r.coverage.deductions!)} />
+            <Line
+              label="이번 달 예상 공제액"
+              value={won(r.coverage.deductions!)}
+            />
             <Line label="보험료 공제 후 예상" value={won(r.coverage.net)} />
           </>
+        )}
+        {r.incomplete && (
+          <p>보험 정보가 부족한 이전 달의 이월액은 제외했어요.</p>
         )}
         <Payments report={r} />
         <p className="note">예상액에는 소득세가 반영되지 않아요.</p>
@@ -417,7 +453,13 @@ export function Income(v: View) {
           </div>
         ))}
         <p className="note">
-          주간 수당은 한 주의 마지막 날이 속한 달에 반영돼요.
+          주휴·특근 전용 규칙은 일~토 중 조퇴를 뺀 완료일 수가 각각 5일, 6일이
+          될 때 반영해요. 직접 설정한 주간 수당은 주 마지막 날에 반영해요.
+        </p>
+        <p className="note">
+          연차수당은 자동 계산하지 않아요. 첫 근무일 기준 1년 미만이고 매주
+          소정근로일을 채워 월 만근한 경우 다음 달 정산 내역에서 1일분 수당을
+          확인해 주세요.
         </p>
         <Line label="확정 근무 (별도)" value={won(s.forecast.confirmed)} />
         <Line label="지원 근무 (별도)" value={won(s.forecast.applied)} />
@@ -434,17 +476,26 @@ export function Income(v: View) {
           건강보험: c.health,
           장기요양: c.care,
           고용보험: c.employment,
+          "이전 미공제액": c.broughtForward || undefined,
+          "이번 달 예상 공제액": c.deductions,
+          "이월 예상액": c.remaining,
           "공제 후 예상액": c.net,
-        }).map(([label, n]) => (
-          <Line
-            key={label}
-            label={label}
-            value={n === null ? "정보 필요" : won(n)}
-          />
-        ))}
-        {r.profile && (
+        }).map(
+          ([label, n]) =>
+            n !== undefined && (
+              <Line
+                key={label}
+                label={label}
+                value={n === null ? "정보 필요" : won(n)}
+              />
+            ),
+        )}
+        {r.incomplete && (
+          <p>보험 정보가 부족한 이전 달의 이월액은 제외했어요.</p>
+        )}
+        {s.days > 0 && (
           <p>
-            건강보험 요건 참고 ·{" "}
+            완료 {s.days}일 · 월 8일 이상 + 전월 또는 이달 1일 근무 ·{" "}
             {
               {
                 enrolled: "충족 예상",
@@ -454,6 +505,11 @@ export function Income(v: View) {
             }
           </p>
         )}
+        <p className="note">
+          고용보험은 첫날부터, 연금·건강·장기요양은 8일째부터 공제를 추정해요.
+          하루 총 6만 원 한도로 남은 금액은 다음 소득에서 빼요. 가입 여부와
+          기준액을 확인해 주세요.
+        </p>
         <p className="note">
           2026년 보험료 추정 기준이에요. 소득세가 빠져 있어 실제 지급액과 다를
           수 있어요.
@@ -469,15 +525,12 @@ export function Income(v: View) {
               {e.receipt?.basis === "net" ? "실수령" : "세전"}{" "}
               {won(e.receipt!.amount)}
             </b>
-            <p>
-              예상 대비 {won(difference!)}{" "}
-              {e.receipt?.included ? " · 수당 포함 입금" : ""}
-            </p>
+            <p>{comparison(difference, e.receipt?.included)}</p>
           </div>
         ))}
         <p className="note">
-          근무별 실수령액은 간편 보험료 추정치와, 세전 지급액은 세전 예상액과
-          비교해요. 출근 수당은 비교 기준에서 제외해요.
+          실수령액은 근무별 보험료 공제 후 예상액과 비교해요. 세전 지급액은 세전
+          예상액과 비교해요. 출근 수당을 포함한 입금은 비교를 보류해요.
         </p>
       </section>
     </>
@@ -544,6 +597,10 @@ export function Settings({
           ),
         )}
         {menu("수당 추가", () => open("rule"))}
+        <p className="note">
+          주휴수당(주 5일)과 특근수당(주 6일)은 수당 추가에서 각각 지급액을
+          설정해야 반영돼요.
+        </p>
       </section>
       <section className="card">
         <h2>개인 설정</h2>

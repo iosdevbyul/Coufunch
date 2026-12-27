@@ -17,6 +17,7 @@ import { TimeFields } from "./TimeFields";
 import { schedule, readTimes } from "./schedule";
 import { savePattern, deletePattern, wageSnapshot } from "../data/records";
 import { DataError, type Pattern } from "../data/schema";
+import { publicHoliday } from "../domain/paydays";
 import { calculateShift } from "../domain/shift";
 import { won, hours } from "./presentation";
 import { Wallet } from "./Artwork";
@@ -150,6 +151,7 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
                 mode,
                 wage: optional(f, "wage"),
                 weekStart: Number(f.get("weekStart")),
+                dailyTable2026: f.has("dailyTable2026"),
                 nightEnabled: f.has("night"),
                 overtimeEnabled: f.has("overtime"),
               },
@@ -237,6 +239,15 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
       </label>
       {mode !== "fixedDaily" && (
         <>
+          <Check
+            name="dailyTable2026"
+            label="2026년 출고·허브 일급표 우선 적용"
+            checked={site?.dailyTable2026}
+          />
+          <p className="note">
+            표준 시간과 공정이 맞을 때만 적용해요. 다른 근무는 입력한 시급으로
+            계산해요.
+          </p>
           <Check
             label="야간 가산"
             name="night"
@@ -383,12 +394,24 @@ export function EntryForm({
   const [early, setEarly] = useState(
     entry?.scheduled ? String(entry.scheduled - entry.duration) : "",
   );
-  const [holiday, setHoliday] = useState(entry?.holiday ?? false);
+  const [holiday, setHoliday] = useState(entry?.holiday ?? publicHoliday(day));
+  const [table, setTable] = useState(
+    entry ? !!entry.dailyTable2026 : !!site.dailyTable2026,
+  );
+  const [requested, setRequested] = useState(
+    entry?.requestedOvertime?.toString() ?? "",
+  );
+  const hourly = (entry ?? workplace).mode !== "fixedDaily";
+  const supportsOvertime = hourly && (entry ?? workplace).overtimeEnabled;
   const [bonus, setBonus] = useState(entry?.incentive?.toString() ?? "");
   function read() {
     const { duration, breaks } = readTimes(data);
     const start = date + "T" + data.from;
     const timing = {
+      process: (process === "custom" ? custom.trim() : process) || undefined,
+      dailyTable2026: hourly && table && date.startsWith("2026-"),
+      requestedOvertime:
+        supportsOvertime && requested !== "" ? Number(requested) : undefined,
       start,
       duration,
       breaks,
@@ -397,6 +420,14 @@ export function EntryForm({
       holiday,
       incentive: bonus ? Number(bonus) : undefined,
     };
+    if (
+      timing.requestedOvertime !== undefined &&
+      (+requested > duration - breaks.reduce((n, [a, b]) => n + b - a, 0) ||
+        (+requested > 0 && +early > 0))
+    )
+      throw new DataError(
+        "연장 시간은 유급 근무 이내로 입력하고 조퇴와 중복하지 마세요.",
+      );
     if (!date || +bonus < 0 || +early < 0)
       throw new DataError("입력값을 확인해 주세요.");
     const pay = calculateShift({
@@ -418,14 +449,9 @@ export function EntryForm({
         save(
           (b) => {
             const { timing } = read();
-            const name = process === "custom" ? custom.trim() : process;
-            if (process === "custom" && !name)
+            if (process === "custom" && !timing.process)
               throw new DataError("공정 이름을 입력해 주세요.");
-            saveEntry(
-              id,
-              { ...timing, process: name || undefined },
-              entry?.id,
-            )(b);
+            saveEntry(id, timing, entry?.id)(b);
             const receipt = optional(f, "paid");
             if (receipt !== undefined)
               payment(entry?.id ?? b.records[b.records.length - 1].id, {
@@ -447,6 +473,8 @@ export function EntryForm({
           onChange={(e) => {
             const next = e.target.value;
             choose(next);
+            setTable(!!book.sites.find((s) => s.id === next)?.dailyTable2026);
+            setRequested("");
             setProcess("");
             setCustom("");
             const rows = book.records.filter((r) => r.workplace === next);
@@ -502,7 +530,10 @@ export function EntryForm({
           max="9999-12-31"
           required
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(e) => {
+            setDate(e.target.value);
+            setHoliday(publicHoliday(e.target.value));
+          }}
         />
       </label>
       <label>
@@ -553,15 +584,65 @@ export function EntryForm({
           setChoice("manual");
         }}
       />
-      <label className="check">
-        <input
-          type="checkbox"
-          name="holiday"
-          checked={holiday}
-          onChange={(e) => setHoliday(e.target.checked)}
-        />
-        출근일이 가산 대상 휴일이에요
-      </label>
+      {hourly && date.startsWith("2026-") && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="dailyTable2026"
+              checked={table}
+              onChange={(e) => setTable(e.target.checked)}
+            />
+            2026년 출고·허브 일급표 적용
+          </label>
+          {table && (
+            <p className="note">
+              주간 08:00~17:00, 오후 17:30~02:30은 22시 전 휴게 1시간, 심야
+              21:00~06:00은 야간 휴게 1시간을 기준으로 해요. 주간 숏타임
+              08:00~11:30은 휴게 없이, 심야 숏타임 21:00~02:30은 야간 휴게
+              30분으로 계산해요.
+            </p>
+          )}
+        </>
+      )}
+      {supportsOvertime && (
+        <details open={entry?.requestedOvertime !== undefined}>
+          <summary>회사 요청 연장근무</summary>
+          <label>
+            요청받은 연장 시간 (분)
+            <input
+              type="number"
+              min="0"
+              inputMode="numeric"
+              name="requestedOvertime"
+              value={requested}
+              onChange={(e) => setRequested(e.target.value)}
+            />
+          </label>
+          <p className="note">
+            퇴근 시간에 포함된 연장 분을 입력하면 숏타임도 50% 가산해요. 0분이면
+            가산하지 않고, 비워 두면 유급 8시간 초과분으로 추정해요.
+          </p>
+        </details>
+      )}
+      {hourly && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="holiday"
+              checked={holiday}
+              onChange={(e) => setHoliday(e.target.checked)}
+            />
+            출근일이 가산 대상 휴일이에요
+          </label>
+          {publicHoliday(date) && (
+            <p className="note">
+              2026년 공휴일이에요. 가산 대상인지 확인해 주세요.
+            </p>
+          )}
+        </>
+      )}
       <details open={!!(entry?.scheduled || entry?.incentive)}>
         <summary>조퇴 · 추가 인센티브</summary>
         <label>
@@ -598,6 +679,13 @@ export function EntryForm({
         {preview ? (
           <>
             <b>세전 예상 {won(preview.total + Number(bonus))}</b>
+            {table && hourly && date.startsWith("2026-") && (
+              <p>
+                {preview.standard
+                  ? "공정별 일급표 적용"
+                  : "일급표 조건과 달라 저장한 시급을 적용해요."}
+              </p>
+            )}
             <p>유급 {hours(preview.worked)} · 출근 수당 별도</p>
             <p>
               기본 {won(preview.base)} · 야간 {won(preview.nightPay)} · 연장{" "}
@@ -618,6 +706,8 @@ export function RuleForm({
   rule,
   save,
 }: Fields & { site: Site; rule?: Site["rules"][number] }) {
+  const [kind, setKind] = useState(rule?.kind ?? "");
+  const rest = kind === "weeklyRest";
   return (
     <Form
       title="출근 수당 설정"
@@ -626,11 +716,14 @@ export function RuleForm({
           saveRule(
             site.id,
             {
-              name: value(f, "name"),
-              period: value(f, "period") as "daily" | "weekly" | "monthly",
+              kind: kind ? (rest ? "weeklyRest" : "special") : undefined,
+              name: kind ? (rest ? "주휴수당" : "특근수당") : value(f, "name"),
+              period: kind
+                ? "weekly"
+                : (value(f, "period") as "daily" | "weekly" | "monthly"),
               amount: Number(f.get("amount")),
-              required: Number(f.get("required")),
-              stack: f.has("stack"),
+              required: kind ? (rest ? 5 : 6) : Number(f.get("required")),
+              stack: !!kind || f.has("stack"),
               enabled: f.has("enabled"),
             },
             rule?.id,
@@ -642,31 +735,52 @@ export function RuleForm({
     >
       <p>이 규칙은 해당 근무처의 이전 기록에도 적용돼요.</p>
       <label>
-        수당 이름
-        <input required name="name" defaultValue={rule?.name} />
-      </label>
-      <label>
-        기간
-        <select name="period" defaultValue={rule?.period ?? "weekly"}>
-          <option value="daily">매일</option>
-          <option value="weekly">매주</option>
-          <option value="monthly">매월</option>
+        수당 종류
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">직접 설정</option>
+          <option value="weeklyRest">주휴수당 · 주 5일</option>
+          <option value="special">특근수당 · 주 6일</option>
         </select>
       </label>
-      <NumberField
-        name="required"
-        label="필요 출근일 수"
-        min={1}
-        required
-        initial={rule?.required}
-      />
+      {kind ? (
+        <p>
+          일~토 기준{" "}
+          {rest ? "5일째 일급과 함께" : "6일 이상 근무 시 다음 주 화요일에"}{" "}
+          지급 예상이에요. 기존에 같은 수당을 등록했다면 중복되지 않게 수정해
+          주세요.
+        </p>
+      ) : (
+        <>
+          <label>
+            수당 이름
+            <input required name="name" defaultValue={rule?.name} />
+          </label>
+          <label>
+            기간
+            <select name="period" defaultValue={rule?.period ?? "weekly"}>
+              <option value="daily">매일</option>
+              <option value="weekly">매주</option>
+              <option value="monthly">매월</option>
+            </select>
+          </label>
+          <NumberField
+            name="required"
+            label="필요 출근일 수"
+            min={1}
+            required
+            initial={rule?.required}
+          />
+        </>
+      )}
       <NumberField
         name="amount"
         label="수당 (원)"
         required
         initial={rule?.amount}
       />
-      <Check name="stack" label="중복 지급" checked={rule?.stack ?? true} />
+      {!kind && (
+        <Check name="stack" label="중복 지급" checked={rule?.stack ?? true} />
+      )}
       <Check name="enabled" label="수당 적용" checked={rule?.enabled ?? true} />
     </Form>
   );
@@ -758,6 +872,11 @@ export function ProfileForm({
       question="이번 달 보험 설정을 삭제할까요?"
       remove={profile ? () => save(setProfile(site.id, month)) : undefined}
     >
+      <p>
+        완료한 날짜로 판단해요. 월 8일 이상이고 전월 또는 이달 1일 근무가
+        확인되면 가입으로 추정해요. 가입 여부를 직접 선택하면 그 값을 우선해요.
+        가입 시 기준액도 입력해 주세요.
+      </p>
       {(["pension", "health"] as const).map((k) => (
         <div key={k}>
           <label>
@@ -779,7 +898,7 @@ export function ProfileForm({
       ))}
       {(["previous", "first"] as const).map((k) => (
         <label key={k}>
-          {k === "previous" ? "전월 고용 여부" : "이번 달 1일에 고용 시작"}
+          {k === "previous" ? "전월 근무 여부" : "이번 달 1일 근무 여부"}
           <select
             name={k}
             defaultValue={

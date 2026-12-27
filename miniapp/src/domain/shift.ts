@@ -1,4 +1,8 @@
+import { standardPay } from "./dailyRates";
 export interface Shift {
+  process?: string;
+  dailyTable2026?: boolean;
+  requestedOvertime?: number;
   start: string; // YYYY-MM-DDTHH:mm in Korea
   duration?: number;
   scheduled?: number;
@@ -84,7 +88,16 @@ export function price(s: Shift) {
       : cumulative(end) -
         cumulative(0) -
         merged.reduce((n, [a, b]) => n + cumulative(b) - cumulative(a), 0);
-  const overtime = s.overtimeEnabled === false ? 0 : Math.max(0, worked - 480);
+  const requested = s.requestedOvertime;
+  if (
+    requested !== undefined &&
+    (integer(requested) < 0 ||
+      requested > worked ||
+      (requested > 0 && s.scheduled !== undefined))
+  )
+    throw new PayError("invalidOvertime");
+  const overtime =
+    s.overtimeEnabled === false ? 0 : (requested ?? Math.max(0, worked - 480));
   const holiday = integer(s.holidayMinutes ?? (s.holiday ? worked : 0));
   if (holiday < 0 || holiday > worked) throw new PayError("invalidTimeRange");
   const flat = s.mode === "fixedDaily";
@@ -93,6 +106,29 @@ export function price(s: Shift) {
     throw new PayError(flat ? "missingFixedPay" : "missingHourlyRate");
   if (integer(wage) < 0) throw new PayError("invalidRate");
   const rate = BigInt(wage);
+  const standard =
+    s.dailyTable2026 && !flat && !s.scheduled && !overtime
+      ? standardPay(s.start, s.process, end, worked, night)
+      : undefined;
+  if (standard) {
+    const base = new Amount(BigInt(standard.base));
+    const nightPay = new Amount(BigInt(standard.gross - standard.base));
+    const holidayPay = new Amount(
+      BigInt(standard.base) * BigInt(holiday),
+      BigInt(2 * worked),
+    );
+    return {
+      worked,
+      night,
+      overtime,
+      base,
+      nightPay,
+      extra: new Amount(),
+      holidayPay,
+      total: base.plus(nightPay).plus(holidayPay),
+      standard: true,
+    };
+  }
   const beyond = Math.max(0, holiday - 480);
   const premium = (minutes: number) =>
     new Amount(flat ? 0n : rate * BigInt(minutes), 120n);
