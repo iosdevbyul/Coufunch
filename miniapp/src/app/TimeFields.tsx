@@ -1,23 +1,48 @@
-import { breakDay, readTimes, shiftDuration, type Schedule } from "./schedule";
+import {
+  checkoutDay,
+  departureDay,
+  breakDay,
+  readTimes,
+  shiftDuration,
+  type Schedule,
+} from "./schedule";
 import { hours } from "./presentation";
 import { DataError } from "../data/schema";
 
 const sides = ["from", "to"] as const;
 const days = ["출근일", "다음 날", "다다음 날"];
 
+function breakRange(data: Schedule, rest: Schedule["rests"][number]) {
+  const from = breakDay(data, rest, "from");
+  const to = breakDay(data, rest, "to");
+  return (
+    (from ? days[from] + " " : "") +
+    rest[0] +
+    " – " +
+    (from !== to ? days[to] + " " : "") +
+    rest[1]
+  );
+}
+
 export function TimeFields({
   data,
   set,
+  allowEarly = false,
 }: {
+  allowEarly?: boolean;
   data: Schedule;
   set: (s: Schedule) => void;
 }) {
   let summary;
+  let breaksInMinutes: number[] = [];
+  const endDay = checkoutDay(data);
+  const leftDay = departureDay(data);
   const complete = data.from && data.to && data.rests.every(([a, b]) => a && b);
   if (complete) {
     try {
       const { breaks, duration } = readTimes(data);
-      const total = breaks.reduce((sum, [a, b]) => sum + b - a, 0);
+      breaksInMinutes = breaks.map(([a, b]) => b - a);
+      const total = breaksInMinutes.reduce((sum, n) => sum + n, 0);
       summary = (
         <p className="time-total">
           총 휴게 {hours(total)} · 실근무 {hours(duration - total)}
@@ -40,8 +65,14 @@ export function TimeFields({
       <div className="pair">
         {sides.map((key) => (
           <label key={key}>
-            {key === "from" ? "출근" : "퇴근"}
+            {key === "from" ? "출근" : data.early ? "예정 퇴근" : "퇴근"}
+            {key === "to" && endDay > 0 && (
+              <span className="next-day">{days[endDay]}</span>
+            )}
             <input
+              aria-label={
+                key === "from" ? "출근" : data.early ? "예정 퇴근" : "퇴근"
+              }
               name={key === "from" ? "start" : "end"}
               type="time"
               required
@@ -51,32 +82,73 @@ export function TimeFields({
                 set({
                   ...data,
                   [key]: e.target.value,
-                  secondMidnight: key === "to" ? false : data.secondMidnight,
+                  extendedEndDay: undefined,
+                  earlyDay: undefined,
                 })
               }
             />
           </label>
         ))}
       </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={data.next}
-          onChange={(e) =>
-            set({ ...data, next: e.target.checked, secondMidnight: false })
-          }
-        />
-        다음 날 퇴근
-      </label>
-      {data.next && data.to === "00:00" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={!!data.secondMidnight}
-            onChange={(e) => set({ ...data, secondMidnight: e.target.checked })}
-          />
-          다다음 날 0시에 퇴근
-        </label>
+      {endDay > 0 && !data.early && (
+        <p className="shift-range" aria-live="polite">
+          {data.from} – {days[endDay]} {data.to}
+        </p>
+      )}
+      {allowEarly && (
+        <>
+          <label>
+            조퇴 시각 <span className="optional">(선택)</span>
+            {leftDay === 1 && !longShift && (
+              <span className="next-day">다음 날</span>
+            )}
+            <input
+              aria-label="조퇴 시각"
+              name="early"
+              type="time"
+              step={60}
+              value={data.early ?? ""}
+              onChange={(e) =>
+                set({ ...data, early: e.target.value, earlyDay: undefined })
+              }
+            />
+          </label>
+          {data.early && (
+            <>
+              {longShift && (
+                <select
+                  aria-label="조퇴 날짜"
+                  value={leftDay}
+                  onChange={(e) =>
+                    set({ ...data, earlyDay: Number(e.target.value) })
+                  }
+                >
+                  {days.slice(0, 2).map((d, i) => (
+                    <option value={i} key={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="row">
+                <p className="shift-range">
+                  {data.from} – {leftDay ? "다음 날 " : ""}
+                  {data.early} 조퇴
+                </p>
+                <button
+                  className="text"
+                  type="button"
+                  data-edits-time
+                  onClick={() =>
+                    set({ ...data, early: "", earlyDay: undefined })
+                  }
+                >
+                  조퇴 취소
+                </button>
+              </div>
+            </>
+          )}
+        </>
       )}
       {data.rests.map((rest, i) => (
         <div className="rest" key={i}>
@@ -135,7 +207,7 @@ export function TimeFields({
                       }
                     >
                       {days
-                        .slice(0, data.secondMidnight && k ? 3 : 2)
+                        .slice(0, endDay === 2 && k ? 3 : 2)
                         .map((d, offset) => (
                           <option value={offset} key={d}>
                             {d}
@@ -147,6 +219,11 @@ export function TimeFields({
               );
             })}
           </div>
+          {breaksInMinutes[i] !== undefined && (
+            <p className="shift-range">
+              {breakRange(data, rest)} · {hours(breaksInMinutes[i])}
+            </p>
+          )}
         </div>
       ))}
       <button

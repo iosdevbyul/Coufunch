@@ -1,3 +1,4 @@
+import { holidayName } from "../domain/holidays";
 import { PayBreakdown } from "./PayBreakdown";
 import { useContext } from "react";
 import { Confirm } from "./dialog";
@@ -9,6 +10,8 @@ import { Icon, Wallet } from "./Artwork";
 import { DeleteButton, type Save } from "./Editors";
 import {
   daysIn,
+  endClock,
+  minutes,
   dayTotal,
   history,
   hours,
@@ -163,7 +166,15 @@ function Rows({
           <small>일</small>
         </div>
         <div className="grow">
-          <h3>{times(r)}</h3>
+          <h3>
+            {times(r)}
+            {r.scheduled ? " 조퇴" : ""}
+          </h3>
+          {r.scheduled && (
+            <p>
+              예정 퇴근 {endClock(minutes(r.start.slice(11)) + r.scheduled)}
+            </p>
+          )}
           {r.process && <p className="process">공정 · {r.process}</p>}
           <p>
             {site.name} · {hours(pay.worked)}
@@ -185,7 +196,6 @@ function Rows({
             : r.mode === "fixedDaily"
               ? "고정 일급 " + won(r.fixed!)
               : "시급 " + won(r.rate!)}
-          {r.scheduled ? " · 조퇴 " + hours(r.scheduled - r.duration) : ""}
         </p>
         <PayBreakdown
           pay={
@@ -294,6 +304,7 @@ export function Calendar(v: View) {
   }
   const rows = byDate.get(day) ?? [];
   const total = dayTotal(rows);
+  const selectedHoliday = holidayName(day);
   const now = today();
   return (
     <>
@@ -304,6 +315,7 @@ export function Calendar(v: View) {
           ))}
           {days.map((date, index) => {
             const items = byDate.get(date) ?? [];
+            const holiday = holidayName(date);
             const counts = { completed: 0, confirmed: 0, applied: 0 };
             for (const item of items) counts[item.record.status]++;
             const marks = (
@@ -311,12 +323,14 @@ export function Calendar(v: View) {
             ).filter((key) => counts[key] > 0);
             const label = [
               date + " 근무 " + items.length + "건",
+              ...(holiday ? [holiday] : []),
               ...marks.map((key) => status[key] + " " + counts[key] + "건"),
             ].join(" · ");
             return (
               <button
                 key={date}
                 aria-label={label}
+                data-holiday={holiday || undefined}
                 data-sunday={(offset + index) % 7 === 0 || undefined}
                 aria-pressed={day === date}
                 aria-current={now === date ? "date" : undefined}
@@ -351,6 +365,7 @@ export function Calendar(v: View) {
           </h2>
           <b>{rows.length}건</b>
         </div>
+        {selectedHoliday && <p>{selectedHoliday}</p>}
         <Line label="완료 근무 세전 예상" value={won(total)} />
         <p className="note">출근일 기준 · 출근수당 별도</p>
         <Add open={v.open} />

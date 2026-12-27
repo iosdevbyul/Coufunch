@@ -68,8 +68,7 @@ it("restores Phase 3 records, persists optional templates and preserves original
     ...readTimes({
       from: "22:00",
       to: "06:00",
-      next: true,
-      rests: [["120", "180"]],
+      rests: [["00:00", "01:00"]],
     }),
   };
   let b = await repo.save(before, savePattern("one", pattern));
@@ -125,11 +124,10 @@ it("restores Phase 3 records, persists optional templates and preserves original
   ).rejects.toThrow();
 });
 it("validates times and rest periods before saving", () => {
-  const t = { from: "21:00", to: "06:00", next: false, rests: [] };
-  expect(() => readTimes(t)).toThrow();
-  expect(() =>
-    readTimes({ ...t, next: true, rests: [["150", "80"]] }),
-  ).toThrow();
+  const t = { from: "21:00", to: "06:00", rests: [] };
+  expect(readTimes(t).duration).toBe(540);
+  expect(() => readTimes({ ...t, to: t.from })).toThrow();
+  expect(() => readTimes({ ...t, rests: [["150", "80"]] })).toThrow();
 });
 it("retains the last valid midnight when editing existing records", () => {
   const t = { id: "id", name: "야간", start: 1320, duration: 1560, breaks: [] };

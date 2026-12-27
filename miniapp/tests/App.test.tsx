@@ -74,6 +74,9 @@ vi.mock("@toss/tds-mobile", async (importOriginal) => {
   };
 });
 beforeEach(() => {
+  vi.spyOn(Date, "now").mockReturnValue(
+    Date.parse("2026-12-17T09:00:00+09:00"),
+  );
   vi.stubGlobal("__appsInTossConstants", {
     safeAreaInsets: { top: 0, bottom: 0, left: 0, right: 0 },
   });
@@ -679,7 +682,7 @@ test("새 근무처는 최저시급으로 시작하고 휴게와 야간수당을
   ).toContain("82,560원");
   fill("출근", "19:00");
   fill("퇴근", "04:00");
-  fireEvent.click(screen.getByLabelText("다음 날 퇴근"));
+  expect(screen.queryByLabelText("다음 날 퇴근")).toBeNull();
   fill("휴게 시작 · 1번째 다음 날", "23:00");
   fill("휴게 종료 · 1번째 다음 날", "00:00");
   expect(screen.getByText("야간수당").parentElement?.textContent).toContain(
@@ -700,8 +703,8 @@ test("직접 입력한 일급과 인센티브를 복원하고 달력과 수입 �
     screen.getByText("세전 예상 급여").parentElement?.textContent,
   ).toContain("120,000원");
   fill("출근", "08:00");
-  fill("퇴근", "12:00");
-  fill("조퇴로 줄어든 시간 (분)", "240");
+  fill("퇴근", "16:00");
+  fill("조퇴 시각", "12:00");
   for (const invalid of ["0", "1.5", "-1", "1e5", "1000000000000"]) {
     fill("일급 (원)", invalid);
     expect(screen.queryByText("세전 예상 급여")).toBeNull();
@@ -742,4 +745,103 @@ test("직접 입력한 일급과 인센티브를 복원하고 달력과 수입 �
     "20,000원",
   );
   expect(screen.queryByText("야간수당")).toBeNull();
+});
+
+test("휴게를 시각으로 입력하고 자정과 공휴일을 출근일 기준으로 자동 처리한다", async () => {
+  const store = await configured();
+  const app = mount(store);
+  await click("근무 추가");
+  fill("근무일", "2026-12-24");
+  fill("출근", "21:00");
+  fill("퇴근", "03:00");
+  expect(screen.getByText("21:00 – 다음 날 03:00")).toBeTruthy();
+  expect(
+    document.querySelector(
+      '.times input[type="checkbox"],input[name="holiday"]',
+    ),
+  ).toBeNull();
+  await click("＋ 휴게 추가");
+  const start = screen.getByLabelText("휴게 시작 · 1번째");
+  expect(start.getAttribute("type")).toBe("time");
+  fill("휴게 시작 · 1번째", "00:00");
+  fill("휴게 종료 · 1번째", "00:30");
+  expect(screen.getByText("총 휴게 30분 · 실근무 5시간 30분")).toBeTruthy();
+  const amount = () =>
+    screen.getByText("세전 예상 급여").parentElement?.textContent;
+  expect(amount()).toContain("85,250원");
+  fill("근무일", "2026-12-25");
+  expect(screen.getByText("성탄절 · 휴일수당 자동 적용")).toBeTruthy();
+  expect(amount()).toContain("115,500원");
+  fill("급여 계산 방식", "manualDaily");
+  fill("일급 (원)", "120000");
+  expect(amount()).toContain("120,000원");
+  fill("급여 계산 방식", "customHourly");
+  expect(amount()).toContain("115,500원");
+  await click("저장하기");
+  await screen.findByText("세전 예상 115,500원");
+  expect((await repository(store).load()).records[0]).toMatchObject({
+    duration: 360,
+    breaks: [[180, 210]],
+    holiday: true,
+  });
+  app.unmount();
+  mount(store);
+  await click("근무 달력");
+  await click("2026-12-25 근무 1건 · 성탄절 · 완료 1건");
+  expect(
+    screen.getByText("완료 근무 세전 예상").parentElement?.textContent,
+  ).toContain("115,500원");
+  await click("수정");
+  expect(screen.getByDisplayValue("00:30")).toBeTruthy();
+  fill("근무일", "2027-02-09");
+  expect(screen.getByText("설날 대체공휴일 · 휴일수당 자동 적용")).toBeTruthy();
+  fill("근무일", "2027-02-10");
+  expect(amount()).toContain("85,250원");
+  await click("저장하기");
+  await screen.findByText("세전 예상 85,250원");
+  expect((await repository(store).load()).records[0].holiday).toBe(false);
+});
+
+test("야간 조퇴 시각과 예정 퇴근을 각각 복원하고 새 근무에는 조퇴를 복사하지 않는다", async () => {
+  const store = await configured();
+  const app = mount(store);
+  await click("근무 추가");
+  fill("출근", "21:00");
+  fill("퇴근", "03:00");
+  await click("＋ 휴게 추가");
+  fill("휴게 시작 · 1번째", "00:00");
+  fill("휴게 종료 · 1번째", "00:30");
+  fill("조퇴 시각", "01:30");
+  expect(screen.getByText("총 휴게 30분 · 실근무 4시간")).toBeTruthy();
+  expect(
+    screen.getByText("세전 예상 급여").parentElement?.textContent,
+  ).toContain("60,500원");
+  await click("저장하기");
+  await screen.findByText("21:00 – 다음 날 01:30 조퇴");
+  expect((await repository(store).load()).records[0]).toMatchObject({
+    duration: 270,
+    scheduled: 360,
+    breaks: [[180, 210]],
+  });
+  app.unmount();
+  mount(store);
+  await click("수정");
+  expect((screen.getByLabelText("예정 퇴근") as HTMLInputElement).value).toBe(
+    "03:00",
+  );
+  expect((screen.getByLabelText("조퇴 시각") as HTMLInputElement).value).toBe(
+    "01:30",
+  );
+  await click("조퇴 취소");
+  expect(screen.getByText("총 휴게 30분 · 실근무 5시간 30분")).toBeTruthy();
+  fill("조퇴 시각", "02:00");
+  await click("저장하기");
+  await screen.findByText("21:00 – 다음 날 02:00 조퇴");
+  await click("근무 추가");
+  expect((screen.getByLabelText("퇴근") as HTMLInputElement).value).toBe(
+    "03:00",
+  );
+  expect((screen.getByLabelText("조퇴 시각") as HTMLInputElement).value).toBe(
+    "",
+  );
 });

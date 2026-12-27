@@ -457,6 +457,7 @@ main .grid button:not([class]) {
   position: relative;
 }
 .grid span:first-child,
+main .grid button[data-holiday]:not([class]),
 main .grid button[data-sunday]:not([class]) {
   color: #b42b44;
 }
@@ -668,10 +669,24 @@ main .bars button:not([class]) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 12px;
 }
+.times .optional {
+  color: var(--sub);
+  font-weight: 400;
+}
 .times .next-day {
   font-size: 0.8rem;
   margin-left: 6px;
   color: var(--blue);
+}
+.times .shift-range,
+.sheet .holiday-note {
+  margin: 4px 0 12px;
+  font-size: 0.9rem;
+  color: var(--blue);
+  font-weight: 600;
+}
+.rest .shift-range {
+  margin-bottom: 0;
 }
 .times .time-total,
 .times .time-error {

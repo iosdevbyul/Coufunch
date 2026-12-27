@@ -19,6 +19,7 @@ import { schedule, readTimes } from "./schedule";
 import { savePattern, deletePattern, wageSnapshot } from "../data/records";
 import { PayBreakdown } from "./PayBreakdown";
 import { DataError, maxAmount, type Pattern } from "../data/schema";
+import { holidayName } from "../domain/holidays";
 import { calculateShift } from "../domain/shift";
 import { won, hours } from "./presentation";
 import { Wallet } from "./Artwork";
@@ -396,15 +397,25 @@ export function EntryForm({
   const [choice, setChoice] = useState(
     entry ? "original" : recent ? "recent" : (initial?.id ?? "manual"),
   );
-  const [data, set] = useState(schedule(initial));
+  const [data, set] = useState(schedule(initial, !!entry));
   const [date, setDate] = useState(entry?.start.slice(0, 10) ?? day);
   const [status, setStatus] = useState<Entry["status"]>(
     entry?.status ?? "completed",
   );
-  const [early, setEarly] = useState(
-    entry?.scheduled ? String(entry.scheduled - entry.duration) : "",
-  );
-  const [holiday, setHoliday] = useState(entry?.holiday ?? false);
+  const occasion = holidayName(date);
+  const hourly = mode === "minimumHourly" || mode === "customHourly";
+  // Keep the original snapshot when editing a saved shift on the same date.
+  const keepHoliday =
+    entry && date === entry.start.slice(0, 10) && mode === entry.mode;
+  const holiday = keepHoliday ? entry.holiday : !!occasion;
+  let holidayNote = occasion ? occasion + " · 휴일수당 자동 적용" : "";
+  if (occasion === undefined)
+    holidayNote = "이 연도는 공휴일 정보가 없어 휴일수당을 계산하지 않아요.";
+  if (keepHoliday && holiday !== !!occasion)
+    holidayNote = holiday
+      ? "저장한 휴일수당을 유지해요."
+      : occasion + " · 저장 당시 휴일수당 미적용";
+
   const [bonus, setBonus] = useState(entry?.incentive?.toString() ?? "");
   function amounts(): Pick<Timing, "payroll" | "incentive"> {
     return {
@@ -417,7 +428,7 @@ export function EntryForm({
     };
   }
   function read(input = amounts()) {
-    const { duration, breaks } = readTimes(data);
+    const { duration, breaks, scheduled } = readTimes(data);
     const start = date + "T" + data.from;
     const timing: Timing = {
       ...input,
@@ -425,10 +436,10 @@ export function EntryForm({
       duration,
       breaks,
       status,
-      scheduled: +early ? duration + Number(early) : undefined,
+      scheduled,
       holiday,
     };
-    if (!date || +early < 0) throw new DataError("입력값을 확인해 주세요.");
+    if (!date) throw new DataError("입력값을 확인해 주세요.");
     const wage = wageSnapshot(workplace, start, timing.payroll, entry);
     const pay = calculateShift({ ...wage, ...timing });
     return { timing, pay, wage };
@@ -487,7 +498,7 @@ export function EntryForm({
             const pattern = book.sites.find((s) => s.id === next)
               ?.patterns?.[0];
             setChoice(last ? "recent" : (pattern?.id ?? "manual"));
-            set(schedule(last ?? pattern));
+            set(schedule(last ?? pattern, false));
           }}
         >
           {book.sites.map((s) => (
@@ -587,6 +598,11 @@ export function EntryForm({
           onChange={(e) => setDate(e.target.value)}
         />
       </label>
+      {date && hourly && holidayNote && (
+        <p className="holiday-note" aria-live="polite">
+          {holidayNote}
+        </p>
+      )}
       <label>
         근무 상태
         <select
@@ -614,6 +630,7 @@ export function EntryForm({
                   : v === "recent"
                     ? recent
                     : workplace.patterns?.find((p) => p.id === v),
+                v === "original",
               ),
             );
           }}
@@ -629,23 +646,13 @@ export function EntryForm({
         </select>
       </label>
       <TimeFields
+        allowEarly
         data={data}
         set={(next) => {
           set(next);
           setChoice("manual");
         }}
       />
-      {mode !== "manualDaily" && mode !== "fixedDaily" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            name="holiday"
-            checked={holiday}
-            onChange={(e) => setHoliday(e.target.checked)}
-          />
-          출근일이 가산 대상 휴일이에요
-        </label>
-      )}
       <label>
         인센티브 (원)
         <input
@@ -658,19 +665,6 @@ export function EntryForm({
           onChange={(e) => setBonus(e.target.value)}
         />
       </label>
-      <details open={!!entry?.scheduled}>
-        <summary>조퇴 시간</summary>
-        <label>
-          조퇴로 줄어든 시간 (분)
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={early}
-            onChange={(e) => setEarly(e.target.value)}
-          />
-        </label>
-      </details>
       {status === "completed" &&
         (entry?.receipt ? (
           <p>실제 지급액은 근무 기록의 지급액 수정에서 변경해 주세요.</p>
