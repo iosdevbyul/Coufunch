@@ -845,3 +845,106 @@ test("야간 조퇴 시각과 예정 퇴근을 각각 복원하고 새 근무에
     "",
   );
 });
+
+test("근무 작성 중 추가한 근무처를 선택하고 작성 중인 값과 함께 복원한다", async () => {
+  const store = await configured();
+  const app = mount(store);
+  await click("근무 추가");
+  fill("공정", "허브");
+  fill("급여 계산 방식", "manualDaily");
+  fill("일급 (원)", "120000");
+  fill("인센티브 (원)", "20000");
+  fill("출근", "21:00");
+  fill("퇴근", "03:00");
+  fill("조퇴 시각", "01:30");
+  await click("근무처 추가");
+  fill("근무처 이름", "인천");
+  await click("저장하기");
+  await screen.findByRole("heading", { name: "근무 추가" });
+  expect(screen.getByDisplayValue("인천")).toBe(
+    screen.getByLabelText("근무처"),
+  );
+  await click("저장하기");
+  await screen.findByText("세전 예상 140,000원");
+  app.unmount();
+  const book = await repository(store).load();
+  expect(book.sites.map((s) => s.name)).toEqual(["근무처", "인천"]);
+  expect(book.records).toHaveLength(1);
+  expect(book.records[0]).toMatchObject({
+    workplace: book.sites[1].id,
+    process: "허브",
+    duration: 270,
+    scheduled: 360,
+  });
+  mount(store);
+  await click("근무 추가");
+  fill("근무처", book.sites[0].id);
+  expect(screen.getByDisplayValue("근무처 시급 11,000원")).toBeTruthy();
+  fill("근무처", book.sites[1].id);
+  expect(screen.getByDisplayValue("최저시급 기준 자동 계산")).toBeTruthy();
+  expect(screen.getByDisplayValue("21:00")).toBeTruthy();
+});
+test("근무처 이름과 시급을 수정해도 저장한 근무는 이전 시급으로 계산한다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 추가");
+  fill("출근", "09:00");
+  fill("퇴근", "17:00");
+  await click("저장하기");
+  await screen.findByText("세전 예상 88,000원");
+  await click("수정");
+  await click("근무처 수정");
+  fill("근무처 이름", "서울");
+  fill("시급 (원)", "15000");
+  await click("저장하기");
+  await screen.findByRole("heading", { name: "근무 수정" });
+  expect(screen.getByDisplayValue("서울")).toBe(
+    screen.getByLabelText("근무처"),
+  );
+  await click("저장하기");
+  await screen.findByText("세전 예상 88,000원");
+  const book = await repository(store).load();
+  expect(book.sites).toHaveLength(1);
+  expect(book.sites[0]).toMatchObject({ name: "서울", wage: 15000 });
+  expect(book.records[0]).toMatchObject({
+    workplace: book.sites[0].id,
+    rate: 11000,
+  });
+  await click("근무 추가");
+  expect(
+    screen.getByText("세전 예상 급여").parentElement?.textContent,
+  ).toContain("120,000원");
+});
+test("선택 목록에서 근무처 추가 후 뒤로 가면 근무처 변경만 취소한다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 추가");
+  fill("출근", "08:30");
+  fill("근무처", "");
+  fill("근무처 이름", "취소할 이름");
+  act(bridge.back);
+  await click("근무처 변경 취소");
+  expect(screen.getByDisplayValue("08:30")).toBeTruthy();
+  expect(screen.getByDisplayValue("근무처")).toBe(
+    screen.getByLabelText("근무처"),
+  );
+  expect((await repository(store).load()).sites).toHaveLength(1);
+  act(bridge.back);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});
+test("근무처 저장 실패 후 재시도하면 새 근무처만 한 번 저장한다", async () => {
+  const store = await configured();
+  mount(store);
+  await click("근무 추가");
+  await click("근무처 추가");
+  fill("근무처 이름", "광주");
+  vi.spyOn(store, "write").mockRejectedValueOnce(new Error("full"));
+  await click("저장하기");
+  await screen.findByRole("alert");
+  expect(screen.getByDisplayValue("광주")).toBeTruthy();
+  await click("저장하기");
+  await screen.findByRole("heading", { name: "근무 추가" });
+  const book = await repository(store).load();
+  expect(book.sites.map((s) => s.name)).toEqual(["근무처", "광주"]);
+  expect(book.records).toHaveLength(0);
+});

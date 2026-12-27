@@ -136,14 +136,26 @@ function Check({
     </label>
   );
 }
-export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
+export function WorkplaceForm({
+  site,
+  save,
+  fromEntry = false,
+}: Fields & { site?: Site; fromEntry?: boolean }) {
   const [useShift, setUseShift] = useState(false);
   const [bonus, setBonus] = useState(false);
   const [times, setTimes] = useState(schedule());
   const [mode, setMode] = useState<Site["mode"]>(site?.mode ?? "minimumHourly");
   return (
     <Form
-      title={site ? "근무처 설정" : ""}
+      title={
+        fromEntry
+          ? site
+            ? "근무처 수정"
+            : "근무처 추가"
+          : site
+            ? "근무처 설정"
+            : ""
+      }
       submit={(f) =>
         save(
           (b) => {
@@ -179,9 +191,16 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
         )
       }
       question="근무처와 관련 수당 규칙, 보험 설정을 삭제할까요?"
-      remove={site ? () => save(deleteSite(site.id)) : undefined}
+      remove={site && !fromEntry ? () => save(deleteSite(site.id)) : undefined}
     >
-      {!site && (
+      {fromEntry && (
+        <p>
+          {site
+            ? "근무처 이름은 기존 기록에도 반영돼요. 저장한 근무의 급여는 그대로 유지돼요."
+            : "저장하면 작성 중인 근무에 새 근무처가 선택돼요."}
+        </p>
+      )}
+      {!site && !fromEntry && (
         <header className="intro">
           <Wallet />
           <span className="eyebrow">쿠뻔치</span>
@@ -252,7 +271,7 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
           />
         </>
       )}
-      {!site && (
+      {!site && !fromEntry && (
         <>
           <label className="check option">
             <input
@@ -374,7 +393,14 @@ export function EntryForm({
   entry,
   day,
   save,
-}: Fields & { book: Book; site: Site; entry?: Entry; day: string }) {
+  openSite,
+}: Fields & {
+  book: Book;
+  site: Site;
+  entry?: Entry;
+  day: string;
+  openSite: (site: Site | undefined, done: (saved: Site) => void) => void;
+}) {
   const [id, choose] = useState(site.id);
   const [process, setProcess] = useState(
     entry?.process && !processes.includes(entry.process)
@@ -398,6 +424,25 @@ export function EntryForm({
     entry ? "original" : recent ? "recent" : (initial?.id ?? "manual"),
   );
   const [data, set] = useState(schedule(initial, !!entry));
+  function selectSite(next: Site) {
+    if (entry) return;
+    if (mode === workplace.mode) setMode(next.mode);
+    if (next.id === id) return;
+    choose(next.id);
+    // Retain typed times and amounts. A template belongs to its original site.
+    if (
+      choice === "manual" &&
+      (data.from || data.to || data.early || data.rests.length)
+    ) {
+      setChoice("manual");
+      return;
+    }
+    const rows = book.records.filter((r) => r.workplace === next.id);
+    const last = rows[rows.length - 1];
+    const pattern = next.patterns?.[0];
+    setChoice(last ? "recent" : (pattern?.id ?? "manual"));
+    set(schedule(last ?? pattern, false));
+  }
   const [date, setDate] = useState(entry?.start.slice(0, 10) ?? day);
   const [status, setStatus] = useState<Entry["status"]>(
     entry?.status ?? "completed",
@@ -481,24 +526,39 @@ export function EntryForm({
         )
       }
     >
-      <label>
-        근무처
+      <div className="workplace-field">
+        <div className="workplace-actions">
+          <label htmlFor="entry-site">근무처</label>
+          <button
+            type="button"
+            className="text"
+            onClick={() => openSite(workplace, selectSite)}
+          >
+            근무처 수정
+          </button>
+          {!entry && (
+            <button
+              type="button"
+              className="text"
+              aria-label="근무처 추가"
+              onClick={() => openSite(undefined, selectSite)}
+            >
+              ＋ 근무처 추가
+            </button>
+          )}
+        </div>
         <select
+          id="entry-site"
+          name="workplace"
           disabled={!!entry}
           value={id}
           onChange={(e) => {
-            const next = e.target.value;
-            choose(next);
-            setMode(book.sites.find((s) => s.id === next)!.mode);
-            setDaily("");
-            setProcess("");
-            setCustom("");
-            const rows = book.records.filter((r) => r.workplace === next);
-            const last = rows[rows.length - 1];
-            const pattern = book.sites.find((s) => s.id === next)
-              ?.patterns?.[0];
-            setChoice(last ? "recent" : (pattern?.id ?? "manual"));
-            set(schedule(last ?? pattern, false));
+            const next = book.sites.find((s) => s.id === e.target.value);
+            if (next) selectSite(next);
+            else {
+              e.stopPropagation();
+              openSite(undefined, selectSite);
+            }
           }}
         >
           {book.sites.map((s) => (
@@ -506,8 +566,9 @@ export function EntryForm({
               {s.name}
             </option>
           ))}
+          {!entry && <option value="">＋ 근무처 추가</option>}
         </select>
-      </label>
+      </div>
       <label>
         공정
         <select

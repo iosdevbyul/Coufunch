@@ -4,7 +4,13 @@ import { bannerFor } from "../features/advertising/config";
 import { ConfirmDialog } from "@toss/tds-mobile";
 import { useState, useEffect, useRef, useMemo } from "react";
 import type { Repository } from "../data/repository";
-import { DataError, IdentityError, empty, type Book } from "../data/schema";
+import {
+  DataError,
+  IdentityError,
+  empty,
+  type Book,
+  type Site,
+} from "../data/schema";
 import { monthly } from "../data/records";
 import { PayError } from "../domain/shift";
 import {
@@ -66,9 +72,26 @@ export default function App({ repo }: { repo: Repository }) {
   const scroll = useRef(0);
   const [panel, setPanel] = useState<Panel>();
   const [edit, setEdit] = useState<string>();
+  // The entry stays mounted while its workplace is being edited.
+  const [siteEditor, setSiteEditor] = useState<{
+    site?: Site;
+    done: (saved: Site) => void;
+    entryDirty: boolean;
+  }>();
+  function openSite(site: Site | undefined, done: (saved: Site) => void) {
+    setSiteEditor({ site, done, entryDirty: dirty.current });
+    dirty.current = false;
+    setError("");
+  }
+  function returnToEntry() {
+    dirty.current = siteEditor?.entryDirty ?? false;
+    setSiteEditor(undefined);
+    if (!stale) setError("");
+  }
   function reload() {
     setBook(undefined);
     setPanel(undefined);
+    setSiteEditor(undefined);
     setEdit(undefined);
     setTab("home");
     ask(undefined);
@@ -100,13 +123,14 @@ export default function App({ repo }: { repo: Repository }) {
         }
         if (next !== book) {
           ask(undefined);
-          if (book && dirty.current) {
+          if (book && (dirty.current || siteEditor?.entryDirty)) {
             setStale(true);
             setError(
               "저장 내용이 바뀌었어요. 입력한 내용을 확인한 뒤 다시 불러와 주세요.",
             );
           } else {
             setPanel(undefined);
+            setSiteEditor(undefined);
             setEdit(undefined);
             setBook(next);
             setError("");
@@ -121,6 +145,7 @@ export default function App({ repo }: { repo: Repository }) {
         if (e instanceof IdentityError) {
           setBook(undefined);
           setPanel(undefined);
+          setSiteEditor(undefined);
           setTab("home");
           dirty.current = false;
         }
@@ -131,7 +156,7 @@ export default function App({ repo }: { repo: Repository }) {
     return () => {
       active = false;
     };
-  }, [repo, book, read, busy]);
+  }, [repo, book, read, busy, siteEditor]);
   const site = book?.sites.find((s) => s.id === selected) ?? book?.sites[0];
   const month = day.slice(0, 7);
   const report = useMemo(
@@ -156,6 +181,7 @@ export default function App({ repo }: { repo: Repository }) {
   function dismiss() {
     if (stale) return reload();
     setPanel(undefined);
+    setSiteEditor(undefined);
     setEdit(undefined);
     setError("");
     dirty.current = false;
@@ -173,6 +199,16 @@ export default function App({ repo }: { repo: Repository }) {
     if (lock.current || read === "hidden" || read === "checking") return;
     if (read === "blocked") {
       void close();
+      return;
+    }
+    if (siteEditor) {
+      if (dirty.current)
+        ask({
+          question: "근무처 변경을 취소하고 근무 작성으로 돌아갈까요?",
+          label: "근무처 변경 취소",
+          action: returnToEntry,
+        });
+      else returnToEntry();
       return;
     }
     if (panel || (!site && dirty.current)) {
@@ -194,7 +230,7 @@ export default function App({ repo }: { repo: Repository }) {
       ? main
       : document.documentElement;
     scroller.scrollTop = panel ? 0 : scroll.current;
-  }, [panel, tab]);
+  }, [panel, tab, siteEditor]);
   useEffect(() => {
     if (read === "active" && resumeScroll.current !== undefined) {
       const main = page.current;
@@ -216,6 +252,15 @@ export default function App({ repo }: { repo: Repository }) {
     try {
       const result = await repo.save(book, change);
       setBook(result);
+      if (siteEditor) {
+        const saved = siteEditor.site
+          ? result.sites.find((s) => s.id === siteEditor.site?.id)!
+          : result.sites[result.sites.length - 1];
+        siteEditor.done(saved);
+        returnToEntry();
+        if (!siteEditor.site) dirty.current = true;
+        return;
+      }
       if (last) setSelected(result.sites[result.sites.length - 1].id);
       if (workplace) setSelected(workplace);
       if (date) setDay(date);
@@ -231,6 +276,7 @@ export default function App({ repo }: { repo: Repository }) {
         setRead("blocked");
         setBook(undefined);
         setPanel(undefined);
+        setSiteEditor(undefined);
         setTab("home");
         ask(undefined);
       }
@@ -267,7 +313,7 @@ export default function App({ repo }: { repo: Repository }) {
                   setRead("checking");
                   return;
                 }
-                if (dirty.current && book)
+                if ((dirty.current || siteEditor?.entryDirty) && book)
                   ask({
                     question: "수정한 내용을 버리고 다시 불러올까요?",
                     label: "다시 불러오기",
@@ -321,13 +367,25 @@ export default function App({ repo }: { repo: Repository }) {
                 {site && report && (
                   <>
                     {panel === "entry" && (
-                      <EntryForm
-                        book={book}
-                        site={site}
-                        entry={entry}
-                        day={day}
-                        save={save}
-                      />
+                      <>
+                        <div hidden={!!siteEditor}>
+                          <EntryForm
+                            book={book}
+                            site={site}
+                            entry={entry}
+                            day={day}
+                            save={save}
+                            openSite={openSite}
+                          />
+                        </div>
+                        {siteEditor && (
+                          <WorkplaceForm
+                            fromEntry
+                            site={siteEditor.site}
+                            save={save}
+                          />
+                        )}
+                      </>
                     )}
                     {panel === "receipt" && entry && (
                       <ReceiptForm entry={entry} save={save} />
@@ -359,7 +417,7 @@ export default function App({ repo }: { repo: Repository }) {
                 {!site && <ServiceInfo />}
                 {panel && (
                   <button className="cancel" onClick={back}>
-                    작성 취소
+                    {siteEditor ? "근무 작성으로 돌아가기" : "작성 취소"}
                   </button>
                 )}
               </div>

@@ -625,6 +625,18 @@ main .bars button:not([class]) {
 .sheet input::placeholder {
   color: #65738a;
 }
+.workplace-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sheet .workplace-actions label {
+  margin: 0 auto 0 0;
+}
+.sheet .workplace-field select {
+  margin-top: 0;
+}
 .sheet label.check {
   display: flex;
   gap: 12px;
