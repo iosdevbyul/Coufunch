@@ -1,0 +1,331 @@
+.vest,
+.vest * {
+  box-sizing: border-box;
+}
+.vest {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  padding: var(--top) var(--right) var(--safe) var(--left);
+  background: #0e1527;
+  color: #f4fbff;
+  font:
+    600 15px/1.4 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+.vest button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  touch-action: manipulation;
+}
+.vest-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  height: 100%;
+  margin: auto;
+  background: #151f34;
+  overflow: hidden;
+}
+.vest header,
+.vest-controls,
+.vest-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.vest header {
+  position: relative;
+  padding: 4px 14px;
+  min-height: 52px;
+  background: #10182c;
+}
+.vest header b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.vest header i {
+  width: 14px;
+  height: 13px;
+  border: 2px solid #ffbf53;
+  background: linear-gradient(90deg, #c87c40 40%, #fff0a3 40% 60%, #c87c40 60%);
+  box-shadow: 0 3px #803f30;
+}
+.vest header strong {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font: bold 28px/1 monospace;
+  color: #ffda62;
+  letter-spacing: 0.02em;
+}
+.vest header strong[data-urgent="true"] {
+  color: #ff7969;
+}
+.vest header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid #3c4b6a;
+  border-radius: 12px;
+  font: 24px/1 system-ui;
+  background: #273450;
+  box-shadow: inset 0 -3px #1a253d;
+}
+.vest-pause {
+  width: 14px;
+  height: 17px;
+  border-inline: 5px solid white;
+}
+.vest-task {
+  padding: 6px 14px;
+  background: #143f46;
+  color: #b7ffec;
+  gap: 8px;
+  font-size: clamp(13px, 3.7vw, 16px);
+}
+.vest-task svg {
+  width: 23px;
+  height: 26px;
+}
+.vest-task span {
+  flex: 1;
+}
+.vest-task b {
+  font: 700 14px monospace;
+  color: #6df4cf;
+}
+.vest-map {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: #10182c;
+  container-type: size;
+}
+.vest canvas {
+  width: min(100cqw, calc(100cqh * 240 / 304));
+  height: auto;
+  image-rendering: pixelated;
+  display: block;
+}
+.vest-controls {
+  background: linear-gradient(#1e2c45, #131e33);
+  box-shadow: inset 0 2px #354764;
+  justify-content: space-evenly;
+  padding: clamp(6px, 1.4vh, 16px) 0;
+}
+.vest-controls > div:not(.vest-stick) {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 24%;
+  font-size: 13px;
+}
+.vest-controls span {
+  font-size: 12px;
+  color: #adbfd9;
+}
+.vest-controls [data-alert="true"] span {
+  color: #ff8867;
+}
+.vest-worker,
+.vest-guard {
+  display: block;
+  margin-bottom: 5px;
+  width: 22px;
+  height: 14px;
+  background: #f29721;
+  box-shadow:
+    inset 3px 3px #ffda60,
+    0 3px #b85821;
+  position: relative;
+  border-radius: 8px 8px 0 0;
+}
+.vest-worker:after {
+  content: "";
+  position: absolute;
+  inset: 11px -3px 0;
+  background: #ffd34c;
+}
+.vest-guard {
+  background: linear-gradient(90deg, #4188fc 40%, #173459 40% 60%, #4188fc 60%);
+  border-radius: 2px;
+  box-shadow:
+    0 3px #1647c7,
+    inset 0 -4px #94deff;
+  height: 18px;
+  clip-path: polygon(0 0, 30% 0, 50% 35%, 70% 0, 100% 0, 100% 100%, 0 100%);
+}
+.vest-stick {
+  touch-action: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(92px, 17vh, 146px);
+  aspect-ratio: 1;
+  border: 3px solid #526482;
+  background: #0c162b;
+  box-shadow:
+    0 4px #0d1729,
+    inset 0 0 0 5px #162038,
+    inset 0 0 0 7px #283958;
+  border-radius: 50%;
+  cursor: grab;
+}
+.vest-stick i {
+  position: absolute;
+  top: 10%;
+  border: 6px solid transparent;
+  border-bottom: 8px solid #728bab;
+  border-top: 0;
+}
+.vest-stick i:nth-child(2) {
+  top: auto;
+  bottom: 10%;
+  transform: rotate(180deg);
+}
+.vest-stick i:nth-child(3) {
+  top: auto;
+  left: 8%;
+  transform: rotate(-90deg);
+}
+.vest-stick i:nth-child(4) {
+  top: auto;
+  right: 8%;
+  transform: rotate(90deg);
+}
+.vest-stick span {
+  width: 49%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #5a78a5;
+  border: 3px solid #8ca9ce;
+  box-shadow:
+    0 5px #304567,
+    0 8px 8px #0007,
+    inset 0 -5px #47618a,
+    inset 0 4px #7294c3;
+}
+.vest-stick:active span {
+  background: #398d97;
+  border-color: #74e7d7;
+}
+.vest-shade {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: #080e21aa;
+  overflow: auto;
+  padding: 36px 14px 12px;
+}
+.vest-shade section {
+  position: relative;
+  margin: auto;
+  text-align: center;
+  max-width: 320px;
+  width: 100%;
+  padding: 44px 18px 6px;
+  border: 3px solid #526884;
+  outline: 4px solid #0b1224;
+  box-shadow:
+    0 9px #090f21,
+    inset 0 3px #364866;
+  background: #192641;
+  border-radius: 16px;
+}
+.vest-badge {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -55%);
+  width: 68px;
+  height: 68px;
+  border: 4px solid #192641;
+  background: #274360;
+  box-shadow: 0 0 0 3px #5e8293;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.vest-badge svg {
+  transform: rotate(12deg);
+}
+.vest-shade b {
+  font-size: 13px;
+  color: #70f2d0;
+}
+.vest h1 {
+  font-size: clamp(25px, 7.6vw, 34px);
+  margin: 6px 0 10px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  text-shadow: 0 4px #070e1c;
+}
+.vest-shade p {
+  margin: 0 auto 12px;
+  max-width: 242px;
+  color: #dde9f9;
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.vest-shade small {
+  display: block;
+  color: #abbdd6;
+}
+.vest-score {
+  color: #ffe079;
+  margin: 15px 0;
+  padding: 10px;
+  border: 1px solid #344660;
+  background: #101b31;
+  border-radius: 8px;
+}
+.vest-shade button {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 10px;
+  background: transparent;
+  color: #cad9ef;
+  font-size: 14px;
+}
+.vest-shade button:first-of-type {
+  font-size: 17px;
+  font-weight: 800;
+  color: #291e0f;
+  background: #ffcf52;
+  box-shadow:
+    inset 0 3px #ffe787,
+    0 4px #bb7527;
+  margin-bottom: 6px;
+}
+.vest button:active {
+  translate: 0 2px;
+}
+@media (max-height: 660px) {
+  .vest-controls {
+    padding: 5px 0;
+  }
+  .vest-stick {
+    width: 96px;
+  }
+  .vest header {
+    min-height: 46px;
+    padding-block: 1px;
+  }
+  .vest-task {
+    padding-block: 3px;
+  }
+}

@@ -2,7 +2,7 @@ import { ServiceInfo } from "./ServiceInfo";
 import { Banner } from "../features/advertising/Banner";
 import { bannerFor } from "../features/advertising/config";
 import { ConfirmDialog } from "@toss/tds-mobile";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useMemo } from "react";
 import type { Repository } from "../data/repository";
 import {
   DataError,
@@ -38,6 +38,11 @@ import { today } from "./presentation";
 import { Icon } from "./Artwork";
 import { usePlatform, closeMiniapp } from "./platform";
 
+const Mission =
+  import.meta.env.DEV && import.meta.env.VITE_VEST_ESCAPE === "true"
+    ? lazy(() => import("../features/vest-escape/Mission"))
+    : null;
+
 const destinations = {
   home: "홈",
   calendar: "근무 달력",
@@ -70,7 +75,8 @@ export default function App({ repo }: { repo: Repository }) {
   const lock = useRef(false);
   const dirty = useRef(false);
   const scroll = useRef(0);
-  const [panel, setPanel] = useState<Panel>();
+  const [panel, setPanel] = useState<Panel | "mission">();
+  const missionBack = useRef<() => void>();
   const [edit, setEdit] = useState<string>();
   // The entry stays mounted while its workplace is being edited.
   const [siteEditor, setSiteEditor] = useState<{
@@ -201,6 +207,11 @@ export default function App({ repo }: { repo: Repository }) {
       void close();
       return;
     }
+    if (Mission && panel === "mission") {
+      if (missionBack.current) missionBack.current();
+      else dismiss();
+      return;
+    }
     if (siteEditor) {
       if (dirty.current)
         ask({
@@ -288,6 +299,14 @@ export default function App({ repo }: { repo: Repository }) {
       setBusy(false);
     }
   };
+  if (Mission && panel === "mission")
+    return (
+      <Suspense
+        fallback={<main role="status">출고 구역을 준비하고 있어요.</main>}
+      >
+        <Mission back={missionBack} exit={dismiss} />
+      </Suspense>
+    );
   const view: View | undefined =
     book && site && report
       ? { site, book, report, day, setDay, open, save, tab: go }
@@ -442,6 +461,15 @@ export default function App({ repo }: { repo: Repository }) {
                       <Icon name="down" size={16} />
                     </label>
                   </header>
+                  {Mission && tab === "settings" && (
+                    <button
+                      type="button"
+                      className="menu"
+                      onClick={() => setPanel("mission")}
+                    >
+                      조끼 탈출 · 자판기 미션
+                    </button>
+                  )}
                   <Month day={day} setDay={setDay} />
                   {tab === "home" && <Home {...view} />}
                   {tab === "calendar" && <Calendar {...view} />}

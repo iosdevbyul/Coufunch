@@ -24,6 +24,18 @@ npm run dev
 
 The app uses Web Framework and DevTools 3.13.0, TDS Mobile and Mobile AIT 2.5.1, React 18, strict TypeScript and Vite. Open the URL printed by Vite. [SDK 3.x](https://developers-apps-in-toss.toss.im/documentation/integration/sdk-3.x#test-environment) uses browser mocks for development. Use synthetic records. No environment settings are required. Keep secrets out of all public Vite variables. For captures without the tool panel run `npm run dev -- --mode screenshots`.
 
+### Vest Escape (development only)
+
+Run `VITE_VEST_ESCAPE=true npm run dev -- --mode screenshots` from `miniapp/`. Complete the normal workplace setup if prompted. Open 설정 → 조끼 탈출 · 자판기 미션. Both Vite development mode and the explicit flag are required. Restart without the flag to hide the game. Production builds exclude the game even when the flag is set.
+
+Drag the joystick or use the arrow keys. Reach the vending machine at the top, stay in range for three consecutive seconds, then return to the mint pad within 60 seconds. Shelves and other obstacles block sight. Avoid contact even outside a guard’s cone. Back pauses play. Use 이어하기 to resume after switching apps.
+
+The outbound map defines the spawn, machine, collision geometry and patrols in `src/features/vest-escape/engine.ts`. New maps need a distinct ID. Only the fastest successful time in milliseconds is persisted in Toss Storage under a separate per-map, per-user key. Payroll reset applies only to the payroll book. No ad or payment calls are part of the game.
+
+[Start](docs/screenshots/vest-escape/ready.png) · [Warehouse](docs/screenshots/vest-escape/play-390.png) · [Joystick](docs/screenshots/vest-escape/touch.png) · [Vending](docs/screenshots/vest-escape/vending.png) · [Chase](docs/screenshots/vest-escape/chase.png) · [Success](docs/screenshots/vest-escape/finish.png) · [Caught](docs/screenshots/vest-escape/caught.png)
+
+These are local mobile browser captures with the development bridge. Device verification is pending.
+
 ## Verify and package
 
 Stop the development server and run these commands in `miniapp`.
