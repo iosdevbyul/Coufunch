@@ -3,6 +3,7 @@ import { Button } from "@toss/tds-mobile";
 import type { Change } from "../data/repository";
 import type { Site, Entry, Profile, Book } from "../data/schema";
 import {
+  type Timing,
   saveSite,
   deleteSite,
   saveEntry,
@@ -16,7 +17,9 @@ import { Confirm } from "./dialog";
 import { TimeFields } from "./TimeFields";
 import { schedule, readTimes } from "./schedule";
 import { savePattern, deletePattern, wageSnapshot } from "../data/records";
-import { DataError, type Pattern } from "../data/schema";
+import { PayBreakdown } from "./PayBreakdown";
+import { DataError, maxAmount, type Pattern } from "../data/schema";
+import { holidayName } from "../domain/holidays";
 import { calculateShift } from "../domain/shift";
 import { won, hours } from "./presentation";
 import { Wallet } from "./Artwork";
@@ -133,14 +136,26 @@ function Check({
     </label>
   );
 }
-export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
+export function WorkplaceForm({
+  site,
+  save,
+  fromEntry = false,
+}: Fields & { site?: Site; fromEntry?: boolean }) {
   const [useShift, setUseShift] = useState(false);
   const [bonus, setBonus] = useState(false);
   const [times, setTimes] = useState(schedule());
-  const [mode, setMode] = useState<Site["mode"]>(site?.mode ?? "customHourly");
+  const [mode, setMode] = useState<Site["mode"]>(site?.mode ?? "minimumHourly");
   return (
     <Form
-      title={site ? "근무처 설정" : ""}
+      title={
+        fromEntry
+          ? site
+            ? "근무처 수정"
+            : "근무처 추가"
+          : site
+            ? "근무처 설정"
+            : ""
+      }
       submit={(f) =>
         save(
           (b) => {
@@ -176,9 +191,16 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
         )
       }
       question="근무처와 관련 수당 규칙, 보험 설정을 삭제할까요?"
-      remove={site ? () => save(deleteSite(site.id)) : undefined}
+      remove={site && !fromEntry ? () => save(deleteSite(site.id)) : undefined}
     >
-      {!site && (
+      {fromEntry && (
+        <p>
+          {site
+            ? "근무처 이름은 기존 기록에도 반영돼요. 저장한 근무의 급여는 그대로 유지돼요."
+            : "저장하면 작성 중인 근무에 새 근무처가 선택돼요."}
+        </p>
+      )}
+      {!site && !fromEntry && (
         <header className="intro">
           <Wallet />
           <span className="eyebrow">쿠뻔치</span>
@@ -210,8 +232,8 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
           value={mode}
           onChange={(e) => setMode(e.target.value as Site["mode"])}
         >
-          <option value="customHourly">직접 입력한 시급</option>
           <option value="minimumHourly">근무 연도별 최저시급</option>
+          <option value="customHourly">직접 입력한 시급</option>
           <option value="fixedDaily">고정 일급</option>
         </select>
       </label>
@@ -238,18 +260,18 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
       {mode !== "fixedDaily" && (
         <>
           <Check
-            label="야간 가산"
+            label="야간수당"
             name="night"
             checked={site?.nightEnabled ?? true}
           />
           <Check
-            label="연장 가산"
+            label="연장수당"
             name="overtime"
             checked={site?.overtimeEnabled ?? true}
           />
         </>
       )}
-      {!site && (
+      {!site && !fromEntry && (
         <>
           <label className="check option">
             <input
@@ -274,7 +296,7 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
               checked={bonus}
               onChange={(e) => setBonus(e.target.checked)}
             />
-            출근 수당 설정
+            출근수당 설정
           </label>
           {bonus && (
             <section>
@@ -306,7 +328,7 @@ export function WorkplaceForm({ site, save }: Fields & { site?: Site }) {
       )}
       {site && (
         <p>
-          급여 기준과 가산 설정은 새 근무부터 적용돼요. 주 시작일과 출근 수당
+          급여 기준과 가산 설정은 새 근무부터 적용돼요. 주 시작일과 출근수당
           규칙은 과거 수당에도 적용돼요.
         </p>
       )}
@@ -350,6 +372,19 @@ export function PatternForm({
   );
 }
 
+function currency(input: string, required = false) {
+  if (
+    !/^\d{1,12}$/.test(input) ||
+    Number(input) > maxAmount ||
+    (required && Number(input) === 0)
+  )
+    throw new DataError(
+      required
+        ? "일급은 1원 이상 12자리 이내 정수로 입력해 주세요."
+        : "인센티브는 0원 이상 12자리 이내 정수로 입력해 주세요.",
+    );
+  return Number(input);
+}
 const processes = ["출고", "입고", "허브"];
 
 export function EntryForm({
@@ -358,7 +393,14 @@ export function EntryForm({
   entry,
   day,
   save,
-}: Fields & { book: Book; site: Site; entry?: Entry; day: string }) {
+  openSite,
+}: Fields & {
+  book: Book;
+  site: Site;
+  entry?: Entry;
+  day: string;
+  openSite: (site: Site | undefined, done: (saved: Site) => void) => void;
+}) {
   const [id, choose] = useState(site.id);
   const [process, setProcess] = useState(
     entry?.process && !processes.includes(entry.process)
@@ -369,47 +411,92 @@ export function EntryForm({
     process === "custom" ? (entry?.process ?? "") : "",
   );
   const workplace = book.sites.find((s) => s.id === id)!;
+  const original = entry ?? workplace;
+  const [mode, setMode] = useState<Entry["mode"]>(entry?.mode ?? site.mode);
+  const [daily, setDaily] = useState(
+    entry?.mode === "manualDaily" ? String(entry.fixed) : "",
+  );
+  const manual = mode === "manualDaily";
   const records = book.records.filter((r) => r.workplace === id);
   const recent = records[records.length - 1];
   const initial = entry ?? recent ?? site.patterns?.[0];
   const [choice, setChoice] = useState(
     entry ? "original" : recent ? "recent" : (initial?.id ?? "manual"),
   );
-  const [data, set] = useState(schedule(initial));
+  const [data, set] = useState(schedule(initial, !!entry));
+  function selectSite(next: Site) {
+    if (entry) return;
+    if (mode === workplace.mode) setMode(next.mode);
+    if (next.id === id) return;
+    choose(next.id);
+    // Retain typed times and amounts. A template belongs to its original site.
+    if (
+      choice === "manual" &&
+      (data.from || data.to || data.early || data.rests.length)
+    ) {
+      setChoice("manual");
+      return;
+    }
+    const rows = book.records.filter((r) => r.workplace === next.id);
+    const last = rows[rows.length - 1];
+    const pattern = next.patterns?.[0];
+    setChoice(last ? "recent" : (pattern?.id ?? "manual"));
+    set(schedule(last ?? pattern, false));
+  }
   const [date, setDate] = useState(entry?.start.slice(0, 10) ?? day);
   const [status, setStatus] = useState<Entry["status"]>(
     entry?.status ?? "completed",
   );
-  const [early, setEarly] = useState(
-    entry?.scheduled ? String(entry.scheduled - entry.duration) : "",
-  );
-  const [holiday, setHoliday] = useState(entry?.holiday ?? false);
+  const occasion = holidayName(date);
+  const hourly = mode === "minimumHourly" || mode === "customHourly";
+  // Keep the original snapshot when editing a saved shift on the same date.
+  const keepHoliday =
+    entry && date === entry.start.slice(0, 10) && mode === entry.mode;
+  const holiday = keepHoliday ? entry.holiday : !!occasion;
+  let holidayNote = occasion ? occasion + " · 휴일수당 자동 적용" : "";
+  if (occasion === undefined)
+    holidayNote = "이 연도는 공휴일 정보가 없어 휴일수당을 계산하지 않아요.";
+  if (keepHoliday && holiday !== !!occasion)
+    holidayNote = holiday
+      ? "저장한 휴일수당을 유지해요."
+      : occasion + " · 저장 당시 휴일수당 미적용";
+
   const [bonus, setBonus] = useState(entry?.incentive?.toString() ?? "");
-  function read() {
-    const { duration, breaks } = readTimes(data);
+  function amounts(): Pick<Timing, "payroll" | "incentive"> {
+    return {
+      payroll: manual
+        ? { mode: "manualDaily", amount: currency(daily, true) }
+        : mode === "minimumHourly"
+          ? { mode }
+          : undefined,
+      incentive: bonus === "" ? undefined : currency(bonus),
+    };
+  }
+  function read(input = amounts()) {
+    const { duration, breaks, scheduled } = readTimes(data);
     const start = date + "T" + data.from;
-    const timing = {
+    const timing: Timing = {
+      ...input,
       start,
       duration,
       breaks,
       status,
-      scheduled: +early ? duration + Number(early) : undefined,
+      scheduled,
       holiday,
-      incentive: bonus ? Number(bonus) : undefined,
     };
-    if (!date || +bonus < 0 || +early < 0)
-      throw new DataError("입력값을 확인해 주세요.");
-    const pay = calculateShift({
-      ...(entry ?? wageSnapshot(workplace, start)),
-      ...timing,
-    });
-    return { timing, pay };
+    if (!date) throw new DataError("입력값을 확인해 주세요.");
+    const wage = wageSnapshot(workplace, start, timing.payroll, entry);
+    const pay = calculateShift({ ...wage, ...timing });
+    return { timing, pay, wage };
   }
   let preview;
+  let input;
+  let hint = "근무 시간을 입력하면 예상 급여가 표시돼요.";
   try {
-    preview = read().pay;
-  } catch {
-    /* Incomplete fields are validated on submit. */
+    input = amounts();
+    preview = read(input);
+  } catch (error) {
+    if (error instanceof DataError) hint = error.message;
   }
   return (
     <Form
@@ -439,22 +526,39 @@ export function EntryForm({
         )
       }
     >
-      <label>
-        근무처
+      <div className="workplace-field">
+        <div className="workplace-actions">
+          <label htmlFor="entry-site">근무처</label>
+          <button
+            type="button"
+            className="text"
+            onClick={() => openSite(workplace, selectSite)}
+          >
+            근무처 수정
+          </button>
+          {!entry && (
+            <button
+              type="button"
+              className="text"
+              aria-label="근무처 추가"
+              onClick={() => openSite(undefined, selectSite)}
+            >
+              ＋ 근무처 추가
+            </button>
+          )}
+        </div>
         <select
+          id="entry-site"
+          name="workplace"
           disabled={!!entry}
           value={id}
           onChange={(e) => {
-            const next = e.target.value;
-            choose(next);
-            setProcess("");
-            setCustom("");
-            const rows = book.records.filter((r) => r.workplace === next);
-            const last = rows[rows.length - 1];
-            const pattern = book.sites.find((s) => s.id === next)
-              ?.patterns?.[0];
-            setChoice(last ? "recent" : (pattern?.id ?? "manual"));
-            set(schedule(last ?? pattern));
+            const next = book.sites.find((s) => s.id === e.target.value);
+            if (next) selectSite(next);
+            else {
+              e.stopPropagation();
+              openSite(undefined, selectSite);
+            }
           }}
         >
           {book.sites.map((s) => (
@@ -462,8 +566,9 @@ export function EntryForm({
               {s.name}
             </option>
           ))}
+          {!entry && <option value="">＋ 근무처 추가</option>}
         </select>
-      </label>
+      </div>
       <label>
         공정
         <select
@@ -492,7 +597,56 @@ export function EntryForm({
           />
         </label>
       )}
-      {entry && <p>저장 당시 급여 기준을 유지해요.</p>}
+      <label>
+        급여 계산 방식
+        <select
+          name="payrollMode"
+          value={mode}
+          onChange={(e) => setMode(e.target.value as Entry["mode"])}
+        >
+          <option value="minimumHourly">최저시급 기준 자동 계산</option>
+          <option value="manualDaily">일급 직접 입력</option>
+          {original.mode === "customHourly" && (
+            <option value="customHourly">
+              {entry ? "저장한" : "근무처"} 시급{" "}
+              {won((entry?.rate ?? workplace.wage)!)}
+            </option>
+          )}
+          {original.mode === "fixedDaily" && (
+            <option value="fixedDaily">
+              {entry ? "저장한" : "근무처"} 고정 일급{" "}
+              {won((entry?.fixed ?? workplace.wage)!)}
+            </option>
+          )}
+        </select>
+      </label>
+      {manual && (
+        <>
+          <label>
+            일급 (원)
+            <input
+              name="daily"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]+"
+              required
+              placeholder="세전 일급 입력"
+              value={daily}
+              onChange={(e) => setDaily(e.target.value)}
+            />
+          </label>
+          <p className="hint">
+            수당을 포함한 일급을 입력해 주세요. 휴게·조퇴로 줄어들지 않아요.
+            인센티브만 별도로 더해요.
+          </p>
+        </>
+      )}
+      {mode === "fixedDaily" && (
+        <p className="hint">고정 일급은 조퇴 시간에 따라 줄어들어요.</p>
+      )}
+      {entry && mode === entry.mode && !manual && (
+        <p>저장 당시 급여 기준을 유지해요.</p>
+      )}
       <label>
         근무일
         <input
@@ -505,6 +659,11 @@ export function EntryForm({
           onChange={(e) => setDate(e.target.value)}
         />
       </label>
+      {date && hourly && holidayNote && (
+        <p className="holiday-note" aria-live="polite">
+          {holidayNote}
+        </p>
+      )}
       <label>
         근무 상태
         <select
@@ -532,6 +691,7 @@ export function EntryForm({
                   : v === "recent"
                     ? recent
                     : workplace.patterns?.find((p) => p.id === v),
+                v === "original",
               ),
             );
           }}
@@ -547,44 +707,25 @@ export function EntryForm({
         </select>
       </label>
       <TimeFields
+        allowEarly
         data={data}
         set={(next) => {
           set(next);
           setChoice("manual");
         }}
       />
-      <label className="check">
+      <label>
+        인센티브 (원)
         <input
-          type="checkbox"
-          name="holiday"
-          checked={holiday}
-          onChange={(e) => setHoliday(e.target.checked)}
+          name="incentive"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          placeholder="0"
+          value={bonus}
+          onChange={(e) => setBonus(e.target.value)}
         />
-        출근일이 가산 대상 휴일이에요
       </label>
-      <details open={!!(entry?.scheduled || entry?.incentive)}>
-        <summary>조퇴 · 추가 인센티브</summary>
-        <label>
-          조퇴로 줄어든 시간 (분)
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={early}
-            onChange={(e) => setEarly(e.target.value)}
-          />
-        </label>
-        <label>
-          추가 인센티브 (원)
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={bonus}
-            onChange={(e) => setBonus(e.target.value)}
-          />
-        </label>
-      </details>
       {status === "completed" &&
         (entry?.receipt ? (
           <p>실제 지급액은 근무 기록의 지급액 수정에서 변경해 주세요.</p>
@@ -596,17 +737,29 @@ export function EntryForm({
         ))}
       <section className="preview" aria-live="polite">
         {preview ? (
-          <>
-            <b>세전 예상 {won(preview.total + Number(bonus))}</b>
-            <p>유급 {hours(preview.worked)} · 출근 수당 별도</p>
-            <p>
-              기본 {won(preview.base)} · 야간 {won(preview.nightPay)} · 연장{" "}
-              {won(preview.extra)} · 휴일 {won(preview.holidayPay)} · 추가{" "}
-              {won(Number(bonus))}
-            </p>
-          </>
+          <p>
+            유급 {hours(preview.pay.worked)}
+            {preview.wage.rate !== undefined &&
+              " · 시급 " + won(preview.wage.rate)}{" "}
+            · 출근수당 별도
+          </p>
         ) : (
-          <p>유효한 근무 시간을 입력하면 예상 급여가 표시돼요.</p>
+          <p>{hint}</p>
+        )}
+        {input?.payroll?.mode === "manualDaily" ? (
+          <PayBreakdown
+            pay={input.payroll.amount}
+            incentive={input.incentive ?? 0}
+            showTotal
+          />
+        ) : (
+          preview && (
+            <PayBreakdown
+              pay={mode === "fixedDaily" ? preview.pay.base : preview.pay}
+              incentive={preview.timing.incentive ?? 0}
+              showTotal
+            />
+          )
         )}
       </section>
     </Form>
@@ -620,7 +773,7 @@ export function RuleForm({
 }: Fields & { site: Site; rule?: Site["rules"][number] }) {
   return (
     <Form
-      title="출근 수당 설정"
+      title="출근수당 설정"
       submit={(f) =>
         save(
           saveRule(
@@ -716,7 +869,7 @@ export function ReceiptForm({ entry, save }: Fields & { entry: Entry }) {
         <input type="date" name="date" defaultValue={r?.depositedOn} />
       </label>
       <label>
-        출근 수당 포함 여부
+        출근수당 포함 여부
         <select
           name="included"
           defaultValue={

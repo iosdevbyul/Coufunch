@@ -3,7 +3,7 @@ export interface Shift {
   duration?: number;
   scheduled?: number;
   breaks?: readonly (readonly [number, number])[];
-  mode?: "minimumHourly" | "customHourly" | "fixedDaily";
+  mode?: "minimumHourly" | "customHourly" | "fixedDaily" | "manualDaily";
   rate?: number;
   fixed?: number;
   nightEnabled?: boolean;
@@ -87,17 +87,20 @@ export function price(s: Shift) {
   const overtime = s.overtimeEnabled === false ? 0 : Math.max(0, worked - 480);
   const holiday = integer(s.holidayMinutes ?? (s.holiday ? worked : 0));
   if (holiday < 0 || holiday > worked) throw new PayError("invalidTimeRange");
-  const flat = s.mode === "fixedDaily";
+  const flat = s.mode === "fixedDaily" || s.mode === "manualDaily";
   const wage = flat ? s.fixed : s.rate;
   if (wage === undefined)
     throw new PayError(flat ? "missingFixedPay" : "missingHourlyRate");
-  if (integer(wage) < 0) throw new PayError("invalidRate");
+  if (integer(wage) < 0 || (s.mode === "manualDaily" && wage === 0))
+    throw new PayError("invalidRate");
   const rate = BigInt(wage);
   const beyond = Math.max(0, holiday - 480);
   const premium = (minutes: number) =>
     new Amount(flat ? 0n : rate * BigInt(minutes), 120n);
   const base = flat
-    ? s.scheduled !== undefined && integer(s.scheduled) > end
+    ? s.mode === "fixedDaily" &&
+      s.scheduled !== undefined &&
+      integer(s.scheduled) > end
       ? new Amount(rate * BigInt(worked), BigInt(s.scheduled - rest))
       : new Amount(rate)
     : new Amount(rate * BigInt(worked), 60n);

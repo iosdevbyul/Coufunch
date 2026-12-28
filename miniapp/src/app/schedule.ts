@@ -7,23 +7,31 @@ type Rest = [from: string, to: string, days?: { from?: number; to?: number }];
 export type Schedule = {
   from: string;
   to: string;
-  next: boolean;
   rests: Rest[];
-  secondMidnight?: boolean;
+  early?: string;
+  earlyDay?: number;
+  // Only persisted shifts of 24 hours or longer need a day beyond the clocks.
+  extendedEndDay?: 1 | 2;
 };
 
-export function schedule(t?: Entry | Pattern): Schedule {
+export function schedule(t?: Entry | Pattern, restoreEarly = true): Schedule {
   const start = t
     ? typeof t.start === "string"
       ? minutes(t.start.slice(11))
       : t.start
     : 0;
-  const end = start + (t?.duration ?? 0);
+  const scheduled = t && "scheduled" in t ? t.scheduled : undefined;
+  const end = start + (scheduled ?? t?.duration ?? 0);
+  const actual = start + (t?.duration ?? 0);
   return {
     from: t ? clock(start) : "",
     to: t ? clock(end) : "",
-    next: end >= day,
-    secondMidnight: end === 2 * day,
+    early: restoreEarly && scheduled ? clock(actual) : "",
+    earlyDay:
+      restoreEarly && scheduled && scheduled > day
+        ? Math.floor(actual / day)
+        : undefined,
+    extendedEndDay: end - start >= day ? (end === 2 * day ? 2 : 1) : undefined,
     rests: (t?.breaks ?? []).map(([a, b]): Rest => {
       const rest: Rest = [clock(start + a), clock(start + b)];
       // A wall clock can occur twice in shifts longer than one day.
@@ -40,13 +48,17 @@ export function schedule(t?: Entry | Pattern): Schedule {
 function time(value: string) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? minutes(value) : NaN;
 }
+export function checkoutDay(data: Schedule) {
+  return data.extendedEndDay ?? (time(data.to) < time(data.from) ? 1 : 0);
+}
 export function shiftDuration(data: Schedule) {
-  const extra = !data.next
-    ? 0
-    : data.secondMidnight && data.to === "00:00"
-      ? 2 * day
-      : day;
-  return time(data.to) + extra - time(data.from);
+  return time(data.to) + checkoutDay(data) * day - time(data.from);
+}
+
+export function departureDay(data: Schedule) {
+  if (shiftDuration(data) > day && data.earlyDay !== undefined)
+    return data.earlyDay;
+  return checkoutDay(data) && time(data.early ?? "") < time(data.from) ? 1 : 0;
 }
 
 export function breakDay(data: Schedule, rest: Rest, side: "from" | "to") {
@@ -54,27 +66,35 @@ export function breakDay(data: Schedule, rest: Rest, side: "from" | "to") {
   if (duration > day && rest[2]?.[side] !== undefined) return rest[2][side];
   const n = time(rest[side === "from" ? 0 : 1]);
   const start = time(data.from);
-  if (!data.next) return 0;
+  if (!checkoutDay(data)) return 0;
   if (n < start || (n === start && side === "to" && duration >= day)) return 1;
   return 0;
 }
 
 export function readTimes(data: Schedule) {
   const start = time(data.from);
-  const duration = shiftDuration(data);
-  if (!Number.isInteger(duration) || duration <= 0)
+  const planned = shiftDuration(data);
+  if (!Number.isInteger(planned))
+    throw new DataError("출근과 퇴근 시각을 입력해 주세요.");
+  if (planned <= 0)
+    throw new DataError("출근과 퇴근 시각을 다르게 입력해 주세요.");
+  const duration = data.early
+    ? time(data.early) + departureDay(data) * day - start
+    : planned;
+  if (
+    data.early &&
+    (!Number.isInteger(duration) || duration <= 0 || duration >= planned)
+  )
     throw new DataError(
-      "출퇴근 시간을 확인해 주세요. 자정을 넘으면 다음 날 퇴근을 선택하세요.",
+      "조퇴 시각은 출근 후부터 예정 퇴근 전까지 입력해 주세요.",
     );
   const breaks = data.rests.map((rest, i): [number, number] => {
-    // Older schedule callers pass both endpoints as decimal minute offsets.
-    const offsets = /^\d+$/.test(rest[0]) && /^\d+$/.test(rest[1]);
-    const from = offsets
-      ? Number(rest[0])
-      : time(rest[0]) + breakDay(data, rest, "from") * day - start;
-    const to = offsets
-      ? Number(rest[1])
-      : time(rest[1]) + breakDay(data, rest, "to") * day - start;
+    const from = time(rest[0]) + breakDay(data, rest, "from") * day - start;
+    const to = time(rest[1]) + breakDay(data, rest, "to") * day - start;
+    if (data.early && to > duration && to <= planned)
+      throw new DataError(
+        `휴게 ${i + 1}은 조퇴 전에 실제로 쉰 시간만 입력해 주세요.`,
+      );
     if (
       !Number.isInteger(from) ||
       !Number.isInteger(to) ||
@@ -90,5 +110,10 @@ export function readTimes(data: Schedule) {
   const sorted = [...breaks].sort((a, b) => a[0] - b[0]);
   if (sorted.some(([from], i) => i > 0 && from < sorted[i - 1][1]))
     throw new DataError("휴게 시간이 겹쳐요. 시작과 종료를 확인해 주세요.");
-  return { start, duration, breaks };
+  return {
+    start,
+    duration,
+    breaks,
+    ...(data.early ? { scheduled: planned } : {}),
+  };
 }

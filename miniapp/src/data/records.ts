@@ -14,6 +14,8 @@ import {
 import type { Change } from "./repository";
 
 export type Settings = Omit<Site, "id" | "rules" | "patterns">;
+type PayrollChoice =
+  { mode: "manualDaily"; amount: number } | { mode: "minimumHourly" };
 export type Timing = Pick<
   Entry,
   | "process"
@@ -24,7 +26,7 @@ export type Timing = Pick<
   | "status"
   | "holiday"
   | "incentive"
->;
+> & { payroll?: PayrollChoice };
 // randomUUID is unavailable on HTTP development hosts.
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
@@ -107,25 +109,54 @@ export function saveEntry(workplace: string, t: Timing, id?: string): Change {
       const row = find(b.records, id);
       if (row.workplace !== workplace)
         throw new DataError("기존 근무처를 확인해 주세요.");
-      Object.assign(row, timing);
+      Object.assign(row, timing, wageSnapshot(s, start, t.payroll, row));
       return;
     }
     b.records.push({
       ...timing,
       id: newId(),
       workplace,
-      ...wageSnapshot(s, start),
+      ...wageSnapshot(s, start, t.payroll),
     });
   };
 }
-export function wageSnapshot(s: Site, start: string) {
-  const rate = s.mode === "minimumHourly" ? minimumRate(start) : s.wage;
+type Wage = Pick<
+  Entry,
+  "mode" | "rate" | "fixed" | "nightEnabled" | "overtimeEnabled"
+>;
+
+// Only an explicit change of calculation method can replace a saved wage.
+// Clear the other amount when switching between hourly and daily pricing.
+export function wageSnapshot(
+  s: Site,
+  start: string,
+  choice?: PayrollChoice,
+  saved?: Wage,
+): Wage {
+  const source = saved ?? s;
+  const { nightEnabled, overtimeEnabled } = source;
+  if (choice?.mode === "manualDaily")
+    return {
+      mode: choice.mode,
+      fixed: choice.amount,
+      rate: undefined,
+      nightEnabled: source.mode === "fixedDaily" || nightEnabled,
+      overtimeEnabled: source.mode === "fixedDaily" || overtimeEnabled,
+    };
+  if (saved && (!choice || choice.mode === saved.mode)) {
+    const { mode, rate, fixed } = saved;
+    return { mode, rate, fixed, nightEnabled, overtimeEnabled };
+  }
+  const mode = choice?.mode ?? s.mode;
+  const rate = mode === "minimumHourly" ? minimumRate(start) : s.wage;
   if (rate === null) throw new DataError("해당 연도의 최저시급 정보가 없어요.");
+  const fromFixed = mode === "minimumHourly" && source.mode === "fixedDaily";
   return {
-    mode: s.mode,
-    ...(s.mode === "fixedDaily" ? { fixed: s.wage } : { rate }),
-    nightEnabled: s.nightEnabled,
-    overtimeEnabled: s.overtimeEnabled,
+    mode,
+    rate: mode === "fixedDaily" ? undefined : rate,
+    fixed: mode === "fixedDaily" ? s.wage : undefined,
+    nightEnabled: fromFixed || nightEnabled,
+    overtimeEnabled: fromFixed || overtimeEnabled,
   };
 }
 export function changeStatus(id: string, status: Entry["status"]): Change {

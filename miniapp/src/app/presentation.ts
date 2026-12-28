@@ -44,16 +44,16 @@ export function clock(n: number) {
     .map((x) => String(x).padStart(2, "0"))
     .join(":");
 }
+export function endClock(end: number) {
+  return (
+    (end === 2880 ? "다다음 날 " : end >= 1440 ? "다음 날 " : "") + clock(end)
+  );
+}
 export function times(t: Entry | Pattern) {
   const start =
     typeof t.start === "string" ? minutes(t.start.slice(11)) : t.start;
   const end = start + t.duration;
-  return (
-    clock(start) +
-    " – " +
-    (end === 2880 ? "다다음 날 " : end >= 1440 ? "다음 날 " : "") +
-    clock(end)
-  );
+  return clock(start) + " – " + endClock(end);
 }
 export function dayTotal(rows: Report["entries"]) {
   return rows

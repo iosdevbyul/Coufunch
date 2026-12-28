@@ -8,7 +8,8 @@ const label = v.pipe(
 );
 const natural = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const flag = v.boolean();
-const amount = v.pipe(natural, v.maxValue(999999999999));
+export const maxAmount = 999999999999;
+const amount = v.pipe(natural, v.maxValue(maxAmount));
 const mode = v.picklist(["minimumHourly", "customHourly", "fixedDaily"]);
 const rule = v.strictObject({
   id,
@@ -54,7 +55,7 @@ const record = v.strictObject({
   scheduled: v.optional(natural),
   breaks: v.array(v.strictTuple([natural, natural])),
   status: v.picklist(["completed", "confirmed", "applied"]),
-  mode,
+  mode: v.picklist([...mode.options, "manualDaily"]),
   rate: v.optional(amount),
   fixed: v.optional(amount),
   nightEnabled: flag,
@@ -164,8 +165,10 @@ export function validate(input: unknown): Book {
     )
       throw new DataError("퇴근 시간과 조퇴 전 예정 시간을 확인해 주세요.");
     if (
-      r.mode === "fixedDaily"
-        ? r.rate !== undefined || r.fixed === undefined
+      r.mode === "fixedDaily" || r.mode === "manualDaily"
+        ? r.rate !== undefined ||
+          r.fixed === undefined ||
+          (r.mode === "manualDaily" && r.fixed === 0)
         : r.fixed !== undefined || !r.rate
     )
       throw new DataError("저장된 급여 기준을 확인해 주세요.");

@@ -5,13 +5,11 @@ import { calculateShift } from "../src/domain/shift";
 const day: Schedule = {
   from: "08:00",
   to: "17:00",
-  next: false,
   rests: [["12:00", "13:00"]],
 };
 const night: Schedule = {
   from: "22:00",
   to: "07:00",
-  next: true,
   rests: [
     ["23:45", "00:15"],
     ["03:00", "03:30"],
@@ -96,6 +94,53 @@ it("preserves next-day and second-midnight offsets in long saved templates", () 
   };
   expect(readTimes(schedule(original)).breaks).toEqual(original.breaks);
   expect(
-    readTimes({ ...night, to: "22:00", rests: [["21:30", "22:00"]] }).breaks,
+    readTimes({
+      ...night,
+      extendedEndDay: 1,
+      to: "22:00",
+      rests: [["21:30", "22:00"]],
+    }).breaks,
   ).toEqual([[1410, 1440]]);
+});
+it("infers overnight checkout from clocks alone and resets immediately for daytime", () => {
+  const shift: Schedule = {
+    from: "21:00",
+    to: "03:00",
+    rests: [["00:00", "00:30"]],
+  };
+  expect(readTimes(shift)).toEqual({
+    start: 1260,
+    duration: 360,
+    breaks: [[180, 210]],
+  });
+  expect(readTimes({ ...shift, to: "02:30" }).duration).toBe(330);
+  expect(
+    readTimes({ ...shift, to: "00:00", rests: [["23:30", "00:00"]] }),
+  ).toMatchObject({ duration: 180, breaks: [[150, 180]] });
+  expect(readTimes({ ...shift, from: "01:00", rests: [] }).duration).toBe(120);
+  expect(() => readTimes({ ...shift, rests: [["02:45", "03:15"]] })).toThrow();
+  expect(() => readTimes({ ...shift, rests: [["0", "30"]] })).toThrow();
+});
+it("converts early departure clocks relative to the scheduled overnight interval", () => {
+  const planned: Schedule = { from: "21:00", to: "03:00", rests: [] };
+  expect(readTimes({ ...planned, early: "23:45" })).toMatchObject({
+    duration: 165,
+    scheduled: 360,
+  });
+  expect(readTimes({ ...planned, early: "00:00" })).toMatchObject({
+    duration: 180,
+    scheduled: 360,
+  });
+  expect(
+    readTimes({ ...planned, early: "01:30", rests: [["00:00", "00:30"]] }),
+  ).toMatchObject({ duration: 270, scheduled: 360, breaks: [[180, 210]] });
+  expect(readTimes({ ...day, early: "15:30" })).toMatchObject({
+    duration: 450,
+    scheduled: 540,
+  });
+  for (const early of ["03:00", "04:00", "20:59", "21:00", "13:65"])
+    expect(() => readTimes({ ...planned, early })).toThrow(/조퇴/);
+  expect(() =>
+    readTimes({ ...planned, early: "01:00", rests: [["00:45", "01:15"]] }),
+  ).toThrow(/조퇴/);
 });

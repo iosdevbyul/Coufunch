@@ -457,6 +457,7 @@ main .grid button:not([class]) {
   position: relative;
 }
 .grid span:first-child,
+main .grid button[data-holiday]:not([class]),
 main .grid button[data-sunday]:not([class]) {
   color: #b42b44;
 }
@@ -624,6 +625,18 @@ main .bars button:not([class]) {
 .sheet input::placeholder {
   color: #65738a;
 }
+.workplace-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sheet .workplace-actions label {
+  margin: 0 auto 0 0;
+}
+.sheet .workplace-field select {
+  margin-top: 0;
+}
 .sheet label.check {
   display: flex;
   gap: 12px;
@@ -668,10 +681,24 @@ main .bars button:not([class]) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 12px;
 }
+.times .optional {
+  color: var(--sub);
+  font-weight: 400;
+}
 .times .next-day {
   font-size: 0.8rem;
   margin-left: 6px;
   color: var(--blue);
+}
+.times .shift-range,
+.sheet .holiday-note {
+  margin: 4px 0 12px;
+  font-size: 0.9rem;
+  color: var(--blue);
+  font-weight: 600;
+}
+.rest .shift-range {
+  margin-bottom: 0;
 }
 .times .time-total,
 .times .time-error {
@@ -701,8 +728,35 @@ main p.process {
 .rest input {
   background: white;
 }
-.preview b {
+.pay-breakdown {
+  margin: 12px 0 0;
+  font-size: 0.94rem;
+  color: var(--sub);
+}
+.pay-breakdown > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.pay-breakdown dd {
+  margin: 0 0 0 auto;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pay-breakdown .gross {
+  border-top: 1px solid #c9dcf5;
+  padding-top: 12px;
+  margin-top: 12px;
+  font-size: 1rem;
+  color: var(--ink);
+  font-weight: 700;
+}
+.pay-breakdown .gross dd {
   font-size: 1.2rem;
+  font-weight: 750;
   color: #1258af;
 }
 .sheet form > button[type="submit"] {
